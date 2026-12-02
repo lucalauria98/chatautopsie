@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chatautopsie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F2EEF8; --paper:#FFFFFF; --ink:#1E1729; --muted:#6C6480; --line:#E0D8EC;
+  --them:#FFFFFF; --you:#E7D9FF; --youInk:#2A1B47;
+  --hot:#D81E5B; --hotSoft:#FBDCE7; --cool:#0E8F80; --coolSoft:#D6F2EE; --amber:#B36B00;
+  --shadow:0 1px 2px rgba(40,20,70,.10);
+}
+:root:not([data-theme="light"]){
+  @media (prefers-color-scheme: dark){
+    --bg:#120F1A; --paper:#1C1728; --ink:#F2EDFA; --muted:#A197B8; --line:#2E2740;
+    --them:#241E34; --you:#3C2B63; --youInk:#F3ECFF;
+    --hot:#FF5C85; --hotSoft:#3A1526; --cool:#4FE0CB; --coolSoft:#0E332F; --amber:#E9A83A;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#120F1A; --paper:#1C1728; --ink:#F2EDFA; --muted:#A197B8; --line:#2E2740;
+  --them:#241E34; --you:#3C2B63; --youInk:#F3ECFF;
+  --hot:#FF5C85; --hotSoft:#3A1526; --cool:#4FE0CB; --coolSoft:#0E332F; --amber:#E9A83A;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:"Instrument Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.55;-webkit-text-size-adjust:100%;padding:0 16px calc(48px + env(safe-area-inset-bottom))}
+.wrap{max-width:560px;margin:0 auto}
+header{padding:40px 0 10px}
+h1{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:clamp(34px,11vw,52px);line-height:.92;letter-spacing:-.035em;margin:0}
+h1 span{display:block}
+.sub{color:var(--muted);font-size:15px;margin:14px 0 0;max-width:38ch}
+.safe{display:inline-flex;gap:7px;align-items:center;margin-top:16px;padding:6px 11px 6px 9px;border-radius:999px;background:var(--coolSoft);color:var(--cool);font-size:13px;font-weight:600}
+.composer{margin:26px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow);transition:border-color .15s,background .15s}
+.composer.over{border-color:var(--hot);background:var(--hotSoft)}
+.composer p{margin:0;flex:1;color:var(--muted);font-size:15px}
+.send{flex:none;border:0;cursor:pointer;width:46px;height:46px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:19px;display:grid;place-items:center}
+.send:active{transform:scale(.94)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2.5px solid var(--hot);outline-offset:3px}
+.under{display:flex;gap:16px;margin:12px 2px 0;font-size:14px;flex-wrap:wrap}
+.link{background:none;border:0;padding:0;color:var(--hot);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+details.how{margin:22px 0 0;border-top:1px solid var(--line);padding-top:14px}
+details.how summary{cursor:pointer;font-weight:600;font-size:15px;list-style:none}
+details.how summary::-webkit-details-marker{display:none}
+details.how summary::before{content:"＋ ";color:var(--muted)}
+details.how[open] summary::before{content:"− "}
+details.how ol,details.how ul{color:var(--muted);font-size:14.5px;padding-left:20px;margin:12px 0 0}
+details.how li{margin-bottom:6px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;word-break:break-all}
+#thread{margin-top:34px;display:none}
+.msg{max-width:92%;margin:0 0 10px;padding:14px 16px;background:var(--them);border:1px solid var(--line);border-radius:18px 18px 18px 5px;box-shadow:var(--shadow)}
+.msg.me{margin-left:auto;background:var(--you);color:var(--youInk);border-color:transparent;border-radius:18px 18px 5px 18px}
+.anim{opacity:0;transform:translateY(10px);animation:pop .34s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes pop{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.anim{animation:none;opacity:1;transform:none}}
+.msg h2{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:13px;margin:0 0 10px;color:var(--muted)}
+.msg p{margin:0 0 8px;font-size:15px}.msg p:last-child{margin-bottom:0}
+.big{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:clamp(40px,14vw,60px);line-height:1;letter-spacing:-.04em;margin:2px 0 4px}
+.ded{color:var(--muted);font-size:13.5px}
+.scorerow{display:flex;align-items:center;gap:18px}
+.ring{flex:none;width:96px;height:96px}
+.ring text{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:26px;fill:var(--ink)}
+.bars{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+.bar b{display:block;font-weight:500;font-size:14px;margin-bottom:3px}
+.track{height:9px;border-radius:99px;background:var(--line);overflow:hidden}
+.fill{height:100%;border-radius:99px;background:var(--hot)}.fill.c{background:var(--cool)}
+.barval{float:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13.5px;font-weight:500}
+.scale{display:flex;height:34px;border-radius:9px;overflow:hidden;margin:6px 0 8px;font-size:13px;font-weight:600}
+.scale div{display:grid;place-items:center;color:#fff;min-width:0;overflow:hidden;white-space:nowrap}
+.scale .a{background:var(--hot)}.scale .b{background:var(--cool);color:#06221F}
+.hours{display:flex;align-items:flex-end;gap:2px;height:76px;margin:10px 0 4px}
+.hours i{flex:1;background:var(--hot);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
+.hlab{display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:right;padding:7px 0;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500;font-size:13px}
+td{font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 11px;font-size:14px}
+.emo{font-size:26px;letter-spacing:4px}
+.flag{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+.flag:last-child{border-bottom:0;padding-bottom:0}
+.flag .ic{flex:none;font-size:17px;line-height:1.4}
+.flag b{display:block;font-size:15px;margin-bottom:1px}
+.flag span{font-size:14px;color:var(--muted)}
+.beleg{display:block;margin-top:5px;padding-left:9px;border-left:2px solid var(--line);font-style:italic;font-size:13.5px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 0}
+.btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:99px;padding:11px 18px;font:inherit;font-weight:600;font-size:15px;cursor:pointer}
+.btn.p{background:var(--ink);color:var(--bg);border-color:transparent}
+.btn:disabled{opacity:.45;cursor:default}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+.err{background:var(--hotSoft);color:var(--hot);border-radius:14px;padding:14px 16px;margin-top:18px;font-size:15px}
+/* KI-Panel */
+#ki{margin:26px 0 0;border:1px solid var(--line);border-radius:18px;background:var(--paper);padding:16px;box-shadow:var(--shadow);display:none}
+#ki h3{font-family:"Bricolage Grotesque",sans-serif;font-size:17px;margin:0 0 4px}
+#ki p{margin:0 0 10px;font-size:14px;color:var(--muted)}
+#ki .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select{font:inherit;font-size:15px;padding:9px 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);max-width:100%}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block;margin-right:6px}
+.dot.on{background:var(--cool)}.dot.off{background:var(--hot)}
+/* Wrapped */
+#story{position:fixed;inset:0;background:#0B0813;z-index:50;display:none;flex-direction:column;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
+#story.on{display:flex}
+.dots{display:flex;gap:4px;margin-bottom:22px}
+.dots i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.22)}
+.dots i.act{background:#fff}
+#card{flex:1;border-radius:26px;padding:34px 28px;display:flex;flex-direction:column;justify-content:center;color:#fff;overflow:hidden}
+#card .k{font-size:14px;font-weight:600;opacity:.75;margin-bottom:14px}
+#card .v{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;line-height:.95;letter-spacing:-.04em;font-size:clamp(46px,17vw,86px);margin-bottom:16px;word-break:break-word}
+#card .s{font-size:17px;line-height:1.4;opacity:.92;max-width:26ch}
+.storybar{display:flex;gap:10px;margin-top:18px}
+.storybar button{flex:1;border:0;border-radius:99px;padding:13px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.storybar button.x{flex:0 0 52px;font-size:19px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1><span>Chat</span><span>autopsie</span></h1>
+  <p class="sub">WhatsApp-Chat rein, schonungslose Auswertung raus. Red Flags, Rizz, Interesse, Wrapped-Karten.</p>
+  <div class="safe">🔒 Die Datei bleibt auf deinem Gerät. Kein Upload, kein Server, kein Konto.</div>
+</header>
+
+<div class="composer" id="drop">
+  <p id="dropText">Chat-Datei auswählen (.txt oder .zip)</p>
+  <button class="send" id="pick" aria-label="Datei auswählen">↑</button>
+</div>
+<input type="file" id="file" accept=".txt,.zip,text/plain,application/zip" hidden>
+
+<div class="under">
+  <button class="link" id="demo">Beispielchat ansehen</button>
+  <button class="link" id="theme">Dunkel / Hell</button>
+</div>
+
+<details class="how">
+  <summary>Wie exportiere ich den Chat?</summary>
+  <ol>
+    <li>WhatsApp öffnen, den Chat antippen.</li>
+    <li>iPhone: Name oben → ganz runter → <b>Chat exportieren</b>. Android: ⋮ → Mehr → <b>Chat exportieren</b>.</li>
+    <li><b>Ohne Medien</b> wählen — sonst wird die Datei riesig.</li>
+    <li>In „Dateien" sichern und hier auswählen. Gruppenchats gehen auch.</li>
+  </ol>
+</details>
+
+<details class="how">
+  <summary>Lokale KI einschalten (Ollama)</summary>
+  <ol>
+    <li>Ollama installieren, dann ein Modell holen: <code>ollama pull qwen3:8b</code> (oder <code>llama3.1:8b</code>, <code>gemma3:12b</code>).</li>
+    <li>Diese Datei über einen lokalen Server öffnen, damit Ollama die Anfragen annimmt:<br><code>python3 -m http.server 8080</code> → <code>http://localhost:8080/chatautopsie.html</code></li>
+    <li>Alternative, wenn du die Datei direkt per Doppelklick öffnest:<br><code>OLLAMA_ORIGINS="*" ollama serve</code></li>
+    <li>Das KI-Feld erscheint nach dem Laden eines Chats automatisch, sobald Ollama antwortet.</li>
+  </ol>
+  <p class="ded" style="margin-top:10px">Die Nachrichten gehen nur an <code>127.0.0.1</code>, also an dein eigenes Gerät. Nichts verlässt den Rechner.</p>
+</details>
+
+<div id="err"></div>
+<div id="ki">
+  <h3>Lokale KI-Analyse</h3>
+  <p id="kiStatus"><span class="dot"></span>Suche nach Ollama …</p>
+  <div class="row">
+    <select id="kiModell" aria-label="Modell"></select>
+    <button class="btn p" id="kiStart" disabled>Analyse starten</button>
+  </div>
+</div>
+<div id="thread"></div>
+
+<footer>
+  Gerechnet wird ausschließlich in deinem Browser. Kein Tracking, keine Cookies, keine fremde Schnittstelle. Nicht mit WhatsApp verbunden. Die Bewertungen sind statistische Muster, keine Wahrheit über Menschen.
+</footer>
+</div>
+
+<div id="story" role="dialog" aria-label="Wrapped">
+  <div class="dots" id="dots"></div>
+  <div id="card"></div>
+  <div class="storybar">
+    <button class="x" id="sClose" aria-label="Schließen">✕</button>
+    <button id="sPng">Als Bild sichern</button>
+    <button id="sNext">Weiter</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const thread = $("#thread"), errBox = $("#err");
+const fmt = n => n.toLocaleString("de-DE");
+const pct = (a,b) => b ? Math.round(a/b*100) : 0;
+const komma = n => n.toFixed(1).replace(".",",");
+let A = null; // aktuelle Analyse
+
+function dauer(min){
+  if(min == null || !isFinite(min)) return "—";
+  if(min < 1) return "unter 1 Min";
+  if(min < 60) return Math.round(min)+" Min";
+  if(min < 1440) return komma(min/60)+" Std";
+  return komma(min/1440)+" Tage";
+}
+function fail(m){ errBox.innerHTML = '<div class="err">'+m+"</div>"; thread.style.display="none"; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- ZIP ---------- */
+async function ausZip(buf){
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for(let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--)
+    if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  if(eocd < 0) throw 0;
+  const anz = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true); const k = [];
+  for(let i = 0; i < anz; i++){
+    const method = dv.getUint16(p+10,true), csize = dv.getUint32(p+20,true);
+    const nl = dv.getUint16(p+28,true), el = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true);
+    const lho = dv.getUint32(p+42,true);
+    const name = new TextDecoder().decode(u8.subarray(p+46, p+46+nl));
+    if(/\.txt$/i.test(name)) k.push({method, csize, lho});
+    p += 46+nl+el+cl;
+  }
+  if(!k.length) throw 0;
+  const f = k.sort((a,b)=>b.csize-a.csize)[0];
+  const start = f.lho + 30 + dv.getUint16(f.lho+26,true) + dv.getUint16(f.lho+28,true);
+  const roh = u8.subarray(start, start + f.csize);
+  if(f.method === 0) return new TextDecoder().decode(roh);
+  return await new Response(new Blob([roh]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+}
+
+/* ---------- Parser ---------- */
+const K_IOS = /^\[(\d{1,4}[./\-]\d{1,2}[./\-]\d{1,4}),\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*([APap]\.?\s?[Mm]\.?)?\]\s*([\s\S]*)$/;
+const K_AND = /^(\d{1,4}[./\-]\d{1,2}[./\-]\d{1,4}),\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*([APap]\.?\s?[Mm]\.?)?\s+[-–]\s+([\s\S]*)$/;
+const MEDIEN = /(medien ausgeschlossen|media omitted|image omitted|video omitted|audio omitted|sticker omitted|gif omitted|document omitted|bild weggelassen|video weggelassen|audio weggelassen|sticker weggelassen|gif weggelassen|dokument weggelassen|angehängt:|attached:)/i;
+const SPRACHE = /(audio omitted|audio weggelassen|ptt-|sprachnachricht)/i;
+const GELOESCHT = /(nachricht wurde gelöscht|message was deleted|du hast diese nachricht gelöscht)/i;
+const SYSTEM = /(ende-zu-ende-verschlüsselt|end-to-end encrypted|sicherheitsnummer|security code changed|hat die gruppe|created group|hinzugefügt|verpasste[rn]? (sprach|video)anruf|missed (voice|video) call|hat den betreff|changed the subject|hat diese nachricht angepinnt)/i;
+
+function datumsBauer(pr){
+  let tagErst = true, jahrErst = false, a = 0, b = 0;
+  for(const s of pr){
+    const t = s.split(/[./\-]/).map(Number);
+    if(t[0] > 31){ jahrErst = true; break; }
+    if(t[0] > 12) a++; if(t[1] > 12) b++;
+  }
+  if(!jahrErst){ if(b > 0 && a === 0) tagErst = false; else if(a > 0) tagErst = true; else tagErst = pr[0].includes("."); }
+  return (ds, ts, ap) => {
+    const t = ds.split(/[./\-]/).map(Number); let j,m,d;
+    if(jahrErst){ j=t[0]; m=t[1]; d=t[2]; } else if(tagErst){ d=t[0]; m=t[1]; j=t[2]; } else { m=t[0]; d=t[1]; j=t[2]; }
+    if(j < 100) j += 2000;
+    const z = ts.split(":").map(Number); let h = z[0];
+    if(ap){ const pm = /p/i.test(ap); if(pm && h < 12) h += 12; if(!pm && h === 12) h = 0; }
+    return new Date(j, m-1, d, h, z[1]||0, z[2]||0);
+  };
+}
+function parse(text){
+  const zeilen = text.replace(/\u200e|\u200f|\ufeff/g,"").split(/\r?\n/), pr = [];
+  for(const z of zeilen){ const m = z.match(K_IOS) || z.match(K_AND); if(m){ pr.push(m[1]); if(pr.length > 400) break; } }
+  if(!pr.length) return [];
+  const zd = datumsBauer(pr), out = []; let akt = null;
+  for(const z of zeilen){
+    const m = z.match(K_IOS) || z.match(K_AND);
+    if(m){
+      if(akt) out.push(akt); akt = null;
+      const na = m[4].match(/^([^:]{1,64}):\s?([\s\S]*)$/);
+      if(!na || SYSTEM.test(m[4])) continue;
+      akt = { d: zd(m[1], m[2], m[3]), von: na[1].trim(), txt: na[2] };
+    } else if(akt && z.trim()) akt.txt += "\n" + z;
+  }
+  if(akt) out.push(akt);
+  return out.filter(m => !isNaN(m.d) && !SYSTEM.test(m.txt));
+}
+
+/* ---------- Analyse ---------- */
+const STOPP = new Set(("der die das ich du er sie es wir ihr und oder aber ist bin bist sind war warst haben hat habe hast hatte hatten ein eine einen einem einer eines nicht auch noch schon nur so wie was wer wo wann mal ja nein ok okay ne nee doch mir mich dir dich uns euch dem den des zu zum zur in im an am auf aus bei mit von vor für über unter nach dass wenn weil dann da denn wird werden wurde wollte will kann kannst könnte muss musst machen mach gemacht gehen geht gut mehr sehr etwas immer wieder eigentlich halt eben ganz bisschen the a an and or but is are was were i you he she it we they to of in on at for with my your me him her this that be have has had do does did not no yes just so very").split(" "));
+const FLIRT = /(hübsch|süß|schön|sexy|vermisse|freu mich|freue mich|denk an dich|denke an dich|magst du|mag dich|lieb|kuss|treffen|date|schatz|😘|😍|🥰|❤️|😉|💕|🔥)/i;
+const VORWURF = /(du immer|du nie|typisch|schon wieder|vergiss es|ist doch egal|mach was du willst|keine lust mehr|von mir aus|danke auch|lass es einfach)/i;
+const GROB = /(scheiß|kacke|arsch|idiot|blöd|dumm|halt die|fuck|shit|verpiss|nervst)/i;
+
+function analyse(msgs){
+  const leute = [...new Set(msgs.map(m => m.von))], P = {};
+  leute.forEach(n => P[n] = {name:n,n:0,woerter:0,emojis:0,emojiListe:{},fragen:0,lacher:0,sorry:0,rufz:0,caps:0,
+    nacht:0,doppel:0,serieMax:1,medien:0,sprach:0,geloescht:0,starts:0,trocken:0,flirt:0,vorwurf:0,grob:0,
+    ignoriert:0,ignorierte:0,antworten:[],woerterListe:{},erstesDrittel:0,letztesDrittel:0});
+
+  const stunden = new Array(24).fill(0), tage = new Array(7).fill(0), proTag = {};
+  const EMO = /\p{Extended_Pictographic}/gu;
+  const g1 = Math.floor(msgs.length/3), g2 = msgs.length - g1;
+  let serie = 0, letzter = null;
+
+  msgs.forEach((m, i) => {
+    const p = P[m.von], txt = m.txt;
+    p.n++; stunden[m.d.getHours()]++; tage[m.d.getDay()]++;
+    const key = m.d.getFullYear()+"-"+String(m.d.getMonth()+1).padStart(2,"0")+"-"+String(m.d.getDate()).padStart(2,"0");
+    proTag[key] = (proTag[key]||0)+1;
+    if(m.d.getHours() < 5) p.nacht++;
+    if(i < g1) p.erstesDrittel++; if(i >= g2) p.letztesDrittel++;
+
+    if(MEDIEN.test(txt)){ p.medien++; if(SPRACHE.test(txt)) p.sprach++; }
+    else if(GELOESCHT.test(txt)) p.geloescht++;
+    else {
+      const w = txt.trim().split(/\s+/).filter(Boolean);
+      p.woerter += w.length;
+      if(w.length <= 2) p.trocken++;
+      const em = txt.match(EMO) || [];
+      p.emojis += em.length; em.forEach(e => p.emojiListe[e] = (p.emojiListe[e]||0)+1);
+      if(txt.includes("?")) p.fragen++;
+      if(/(h[ae]h[ae]|hihi|lol|lmao|xd|😂|🤣|😅)/i.test(txt)) p.lacher++;
+      if(/(sorry|sry|tut mir leid|entschuldig|mein fehler)/i.test(txt)) p.sorry++;
+      if(/!{2,}/.test(txt)) p.rufz++;
+      if(FLIRT.test(txt)) p.flirt++;
+      if(VORWURF.test(txt)) p.vorwurf++;
+      if(GROB.test(txt)) p.grob++;
+      const b = txt.replace(/[^A-Za-zÄÖÜäöüß]/g,"");
+      if(b.length > 6 && b === b.toUpperCase()) p.caps++;
+      w.forEach(x => { const c = x.toLowerCase().replace(/[^a-zäöüß]/g,"");
+        if(c.length > 3 && !STOPP.has(c)) p.woerterListe[c] = (p.woerterListe[c]||0)+1; });
+    }
+
+    if(letzter && letzter.von === m.von){
+      serie++;
+      const l = (m.d - letzter.d)/60000;
+      if(l > 2 && l < 720) p.doppel++;
+      if(l > 2880){ P[letzter.von].ignoriert++; leute.forEach(o => { if(o !== letzter.von) P[o].ignorierte++; }); }
+      p.serieMax = Math.max(p.serieMax, serie+1);
+    } else serie = 0;
+    if(!letzter || (m.d - letzter.d)/3600000 > 6) p.starts++;
+    letzter = m;
+  });
+
+  for(let i = 1; i < msgs.length; i++)
+    if(msgs[i].von !== msgs[i-1].von){
+      const l = (msgs[i].d - msgs[i-1].d)/60000;
+      if(l < 1440) P[msgs[i].von].antworten.push(l);
+    }
+
+  const med = a => { if(!a.length) return null; const s=[...a].sort((x,y)=>x-y); return s[Math.floor(s.length/2)]; };
+  leute.forEach(n => {
+    const p = P[n];
+    p.medianAntwort = med(p.antworten);
+    p.schnitt = p.n ? p.woerter/p.n : 0;
+    p.emojiDichte = p.n ? p.emojis/p.n : 0;
+    p.trockenQuote = p.n ? p.trocken/p.n : 0;
+    if(p.antworten.length > 8){
+      const s = [...p.antworten].sort((x,y)=>x-y);
+      p.q1 = s[Math.floor(s.length*.25)]; p.q3 = s[Math.floor(s.length*.75)];
+      p.launisch = p.q3 / Math.max(1, p.q1);
+    } else p.launisch = 1;
+    p.trend = p.erstesDrittel ? p.letztesDrittel/p.erstesDrittel : 1;
+    p.topEmojis = Object.entries(p.emojiListe).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    p.topWoerter = Object.entries(p.woerterListe).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    p.cringe = cringeScore(p);
+  });
+  leute.forEach(n => {
+    const p = P[n], andere = leute.filter(o => o !== n).map(o => P[o]);
+    p.rizz = rizzScore(p, andere);
+    p.tox = toxScore(p);
+  });
+
+  let stille = 0, stilleAb = null;
+  for(let i = 1; i < msgs.length; i++){ const l = msgs[i].d - msgs[i-1].d; if(l > stille){ stille = l; stilleAb = msgs[i-1].d; } }
+  const tl = Object.entries(proTag).sort((a,b)=>b[1]-a[1]);
+  return {msgs, leute, P, stunden, tage, von: msgs[0].d, bis: msgs[msgs.length-1].d,
+    gesamt: msgs.length, aktivsterTag: tl[0], aktiveTage: tl.length,
+    stilleTage: stille/86400000, stilleAb};
+}
+
+const r = (x,max) => Math.min(1, Math.max(0, x/max));
+function cringeScore(p){
+  const t = [
+    ["Doppeltexte", r(p.doppel/Math.max(1,p.n), .22)*24],
+    ["Emoji-Dichte", r(p.emojiDichte, 1.6)*14],
+    ["Lach-Reflex", r(p.lacher/Math.max(1,p.n), .30)*14],
+    ["Entschuldigungen", r(p.sorry/Math.max(1,p.n), .06)*14],
+    ["Rufzeichen & Caps", r((p.rufz+p.caps)/Math.max(1,p.n), .12)*12],
+    ["Nachtnachrichten", r(p.nacht/Math.max(1,p.n), .14)*12],
+    ["Gesprächsstarts", r(p.starts/Math.max(1,p.n), .20)*10]
+  ];
+  return {wert: Math.min(99, Math.round(t.reduce((s,x)=>s+x[1],0))), teile: t};
+}
+function rizzScore(p, andere){
+  // Rizz = wie stark die anderen auf dich anspringen
+  const o = andere[0]; if(!o) return {wert:0, teile:[]};
+  const schnell = 1 - r(o.medianAntwort ?? 600, 240);
+  const laenge  = r(o.schnitt / Math.max(.5, p.schnitt), 1.4);
+  const zurueck = r(o.fragen/Math.max(1,o.n), .30);
+  const gelacht = r(o.lacher/Math.max(1,o.n), .30);
+  const geflirt = r(o.flirt/Math.max(1,o.n), .18);
+  const t = [["Sie antworten schnell", schnell*26],["Sie schreiben lang zurück", laenge*22],
+    ["Sie fragen zurück", zurueck*20],["Sie lachen über dich (gut)", gelacht*16],["Flirtsignale zurück", geflirt*16]];
+  return {wert: Math.min(99, Math.round(t.reduce((s,x)=>s+x[1],0))), teile: t};
+}
+function toxScore(p){
+  const t = [["Vorwurfsmuster", r(p.vorwurf/Math.max(1,p.n), .05)*32],
+    ["Derbe Sprache", r(p.grob/Math.max(1,p.n), .06)*22],
+    ["Schreien (Caps)", r(p.caps/Math.max(1,p.n), .05)*16],
+    ["Launische Antwortzeiten", r((p.launisch-1)/24, 1)*16],
+    ["Ignoriert den anderen", r(p.ignorierte/Math.max(1,p.n), .03)*14]];
+  return {wert: Math.min(99, Math.round(t.reduce((s,x)=>s+x[1],0))), teile: t};
+}
+
+/* ---------- Flaggen ---------- */
+function flaggen(a){
+  const rot = [], gruen = [], L = a.leute, P = a.P;
+  const add = (arr,t,s,w) => arr.push({t, s, w});
+  L.forEach(n => {
+    const p = P[n];
+    if(p.trockenQuote > .45) add(rot, n+" textet trocken", pct(p.trocken,p.n)+" % der Nachrichten sind höchstens zwei Wörter lang. Ein blankes Ok ist keine Unterhaltung.");
+    if((p.medianAntwort ?? 0) > 240) add(rot, n+" lässt warten", "Typische Antwortzeit: "+dauer(p.medianAntwort)+".");
+    if(p.launisch > 12) add(rot, n+" ist heiß und kalt", "Mal "+dauer(p.q1)+", mal "+dauer(p.q3)+". Dieses Schwanken ist der klassische Breadcrumbing-Marker.");
+    if(p.ignorierte/Math.max(1,p.n) > .02) add(rot, n+" lässt Nachrichten liegen", p.ignorierte+"-mal blieb eine Nachricht länger als zwei Tage unbeantwortet.");
+    if(p.vorwurf/Math.max(1,p.n) > .02) add(rot, n+" arbeitet mit Vorwürfen", "Muster wie immer, nie, typisch, vergiss es — "+p.vorwurf+"-mal.");
+    if(p.fragen/Math.max(1,p.n) < .06 && p.n > 100) add(rot, n+" fragt fast nie etwas", "Nur "+pct(p.fragen,p.n)+" % der Nachrichten enthalten eine Frage. Wenig Interesse am Gegenüber.");
+    if(p.trend < .45 && a.gesamt > 300) add(rot, n+" zieht sich zurück", "Im letzten Drittel des Chats nur noch "+Math.round(p.trend*100)+" % der ursprünglichen Nachrichtenmenge.");
+    if(p.sorry/Math.max(1,p.n) > .04) add(rot, n+" entschuldigt sich zu oft", p.sorry+" Entschuldigungen. Das ist kein Chat, das ist eine Abbitte.");
+    if(p.nacht/Math.max(1,p.n) > .12) add(rot, n+" schreibt nachts", pct(p.nacht,p.n)+" % zwischen 0 und 5 Uhr.");
+
+    if(p.fragen/Math.max(1,p.n) > .18) add(gruen, n+" fragt nach", pct(p.fragen,p.n)+" % der Nachrichten sind Fragen. Echtes Interesse.");
+    if((p.medianAntwort ?? 999) < 20) add(gruen, n+" antwortet verlässlich", "Typisch "+dauer(p.medianAntwort)+". Keine Spielchen.");
+    if(p.launisch < 6 && p.antworten.length > 20) add(gruen, n+" ist berechenbar", "Die Antwortzeiten schwanken kaum — gleiches Verhalten an guten wie an schlechten Tagen.");
+    if(p.trend > 1.3) add(gruen, n+" taut auf", "Im letzten Drittel "+Math.round(p.trend*100)+" % der anfänglichen Nachrichtenmenge.");
+    if(p.schnitt > 12) add(gruen, n+" schreibt richtige Sätze", komma(p.schnitt)+" Wörter pro Nachricht.");
+  });
+  if(L.length === 2){
+    const [x,y] = L, dx = P[x].n/a.gesamt;
+    if(dx > .68 || dx < .32) add(rot, "Schiefe Verteilung", Math.round(Math.max(dx,1-dx)*100)+" % aller Nachrichten kommen von einer Person. Der Chat wird getragen, nicht geführt.");
+    else add(gruen, "Ausgeglichener Redeanteil", Math.round(dx*100)+" zu "+Math.round((1-dx)*100)+". Beide sind beteiligt.");
+    if(a.stilleTage > 21) add(rot, "Lange Funkstille", komma(a.stilleTage)+" Tage ohne ein einziges Wort.");
+    if(a.aktiveTage > 120) add(gruen, "Ausdauer", "An "+fmt(a.aktiveTage)+" verschiedenen Tagen wurde geschrieben.");
+  }
+  return {rot, gruen};
+}
+
+/* ---------- Darstellung ---------- */
+let verz = 0;
+function bubble(html, me){
+  const d = document.createElement("div");
+  d.className = "msg anim" + (me ? " me" : "");
+  d.style.animationDelay = (verz++ * 55) + "ms";
+  d.innerHTML = html; thread.appendChild(d); return d;
+}
+function ring(w, invers){
+  const u = 2*Math.PI*40, off = u*(1-w/100);
+  const f = invers ? (w > 60 ? "var(--cool)" : w > 35 ? "var(--amber)" : "var(--hot)")
+                   : (w < 35 ? "var(--cool)" : w < 65 ? "var(--amber)" : "var(--hot)");
+  return `<svg class="ring" viewBox="0 0 96 96" role="img" aria-label="${w} von 100">
+    <circle cx="48" cy="48" r="40" fill="none" stroke="var(--line)" stroke-width="9"/>
+    <circle cx="48" cy="48" r="40" fill="none" stroke="${f}" stroke-width="9" stroke-linecap="round"
+    stroke-dasharray="${u}" stroke-dashoffset="${off}" transform="rotate(-90 48 48)"/>
+    <text x="48" y="57" text-anchor="middle">${w}</text></svg>`;
+}
+function balken(l, cool){
+  const max = Math.max(...l.map(x=>x[1]), 1);
+  return '<div class="bars">'+l.map(x=>
+    `<div class="bar"><b>${x[0]}<span class="barval">${x[2] ?? Math.round(x[1])}</span></b>
+     <div class="track"><div class="fill${cool?" c":""}" style="width:${Math.round(x[1]/max*100)}%"></div></div></div>`).join("")+"</div>";
+}
+const WT = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"];
+const urteilC = s => s<18?["Klinisch unauffällig","Beunruhigend beherrscht. Du schreibst wie jemand, der den Chat später vor Gericht vorlegen will."]
+  :s<35?["Sozial gesund","Du hältst Balance. Kein Fremdschämen, aber auch kein Feuerwerk."]
+  :s<52?["Leicht anhänglich","Ein paar Doppeltexte zu viel, ein Emoji zu viel. Menschlich. Gerade noch."]
+  :s<70?["Spürbar verliebt oder gelangweilt","Du gibst deutlich mehr, als reinkommt."]
+  :s<85?["Rot leuchtend","Nachtexte, Eigenlacher, Nachfassen. Alles gleichzeitig."]
+  :["Akutfall","Das ist kein Chat mehr, das ist eine Belagerung."];
+const urteilR = s => s<20?["Eiszeit","Da springt niemand an. Die Antworten sind kurz, spät und lustlos."]
+  :s<40?["Ausbaufähig","Es läuft, aber niemand rennt."]
+  :s<60?["Solide","Es kommt zurück, was du reinsteckst."]
+  :s<80?["Du kochst","Schnelle, lange, neugierige Antworten. Das ist echtes Interesse."]
+  :["Hochbetrieb","Die andere Seite ist mindestens genauso drin wie du."];
+const urteilT = s => s<15?["Unbedenklich","Kein Vorwurf, kein Schreien, keine Spielchen."]
+  :s<35?["Normale Reibung","Es knirscht gelegentlich. Gehört dazu."]
+  :s<60?["Angespannt","Vorwürfe und Schweigen tauchen als Muster auf, nicht als Ausrutscher."]
+  :["Belastend","Die Sprache ist über weite Strecken verletzend oder strafend. Das wäre ein Gespräch wert — außerhalb des Chats."];
+
+function zeige(a){
+  A = a; thread.innerHTML = ""; errBox.innerHTML = ""; verz = 0;
+  thread.style.display = "block";
+  const L = a.leute, P = a.P, dt = d => d.toLocaleDateString("de-DE",{day:"2-digit",month:"long",year:"numeric"});
+
+  bubble(`<h2>Akte eröffnet</h2><p><b>${esc(L.join(" · "))}</b></p>
+    <p class="ded">${dt(a.von)} bis ${dt(a.bis)} · ${fmt(a.aktiveTage)} Tage mit Nachrichten</p>`);
+
+  const woerterGes = L.reduce((s,n)=>s+P[n].woerter,0);
+  bubble(`<h2>Nachrichten insgesamt</h2><div class="big">${fmt(a.gesamt)}</div>
+    <p class="ded">${fmt(woerterGes)} Wörter — rund ${fmt(Math.round(woerterGes/250))} Buchseiten.</p>`, true);
+
+  const F = flaggen(a);
+  const flagHtml = (arr, ic) => arr.length
+    ? arr.slice(0,7).map(f=>`<div class="flag"><span class="ic">${ic}</span><div><b>${esc(f.t)}</b><span>${f.s}</span></div></div>`).join("")
+    : '<p class="ded">Nichts gefunden.</p>';
+  bubble(`<h2>Red Flags</h2>${flagHtml(F.rot,"🚩")}
+    <p class="ded" style="margin-top:12px">Jede Flagge kommt aus einer gemessenen Zahl, nicht aus einem Bauchgefühl.</p>`);
+  bubble(`<h2>Green Flags</h2>${flagHtml(F.gruen,"🟢")}`, true);
+
+  const anteil = L.map(n=>[n,P[n].n,fmt(P[n].n)]).sort((x,y)=>y[1]-x[1]);
+  bubble(`<h2>Wer redet mehr</h2>${balken(anteil)}
+    <p class="ded">${esc(anteil[0][0])} schreibt ${pct(anteil[0][1],a.gesamt)} % aller Nachrichten.</p>`);
+
+  bubble(`<h2>Antwortzeit (Median)</h2>${balken(L.map(n=>[n,P[n].medianAntwort??0,dauer(P[n].medianAntwort)]))}
+    <p class="ded">Pausen über 24 Stunden zählen nicht mit.</p>`, true);
+
+  if(L.length === 2){
+    const [x,y] = L;
+    const idx = n => { const p = P[n], q = P[n===x?y:x]; let s = 0;
+      s += p.n/Math.max(1,p.n+q.n);
+      s += p.schnitt/Math.max(.1,p.schnitt+q.schnitt);
+      s += p.starts/Math.max(1,p.starts+q.starts);
+      s += p.fragen/Math.max(1,p.fragen+q.fragen);
+      const ia = 1/Math.max(1,p.medianAntwort||999), ib = 1/Math.max(1,q.medianAntwort||999);
+      return (s + ia/(ia+ib))/5; };
+    const ax = idx(x), ay = idx(y), px = Math.round(ax/(ax+ay)*100);
+    a.interesse = {x, y, px};
+    bubble(`<h2>Interesse-Meter</h2>
+      <div class="scale"><div class="a" style="flex:${px}">${px>18?esc(x):""}</div><div class="b" style="flex:${100-px}">${px<82?esc(y):""}</div></div>
+      <p>${px===50?"Perfekt ausgeglichen. Selten.":`<b>${esc(px>=50?x:y)}</b> trägt den Chat — mehr Nachrichten, mehr Fragen, schnellere Antworten, längere Texte.`}</p>
+      <p class="ded">Gewichtet aus Menge, Länge, Gesprächsstarts, Fragen und Antworttempo.</p>`);
+  }
+
+  L.forEach((n,i) => {
+    const p = P[n], uc = urteilC(p.cringe.wert), ur = urteilR(p.rizz.wert), ut = urteilT(p.tox.wert);
+    bubble(`<h2>Cringe-Score · ${esc(n)}</h2><div class="scorerow">${ring(p.cringe.wert)}
+      <div><p style="font-family:'Bricolage Grotesque';font-weight:700;font-size:19px;line-height:1.2;margin:0 0 4px">${uc[0]}</p>
+      <p class="ded">${uc[1]}</p></div></div>${balken(p.cringe.teile.map(t=>[t[0],t[1],Math.round(t[1])]))}`, i%2===1);
+    if(L.length === 2)
+      bubble(`<h2>Rizz · ${esc(n)}</h2><div class="scorerow">${ring(p.rizz.wert, true)}
+        <div><p style="font-family:'Bricolage Grotesque';font-weight:700;font-size:19px;line-height:1.2;margin:0 0 4px">${ur[0]}</p>
+        <p class="ded">${ur[1]}</p></div></div>${balken(p.rizz.teile.map(t=>[t[0],t[1],Math.round(t[1])]), true)}
+        <p class="ded" style="margin-top:10px">Gemessen wird nicht, was du schreibst, sondern wie stark die andere Seite darauf anspringt.</p>`, i%2===1);
+    bubble(`<h2>Toxizität · ${esc(n)}</h2><div class="scorerow">${ring(p.tox.wert)}
+      <div><p style="font-family:'Bricolage Grotesque';font-weight:700;font-size:19px;line-height:1.2;margin:0 0 4px">${ut[0]}</p>
+      <p class="ded">${ut[1]}</p></div></div>${balken(p.tox.teile.map(t=>[t[0],t[1],Math.round(t[1])]))}`, i%2===1);
+  });
+
+  const zeile = (t,f,fo) => `<tr><td>${t}</td>${L.map(n=>`<td>${fo?fo(P[n]):fmt(f(P[n]))}</td>`).join("")}</tr>`;
+  bubble(`<h2>Das Kleingedruckte</h2><table><tr><th></th>${L.map(n=>`<th>${esc(n.split(" ")[0])}</th>`).join("")}</tr>
+    ${zeile("Wörter pro Nachricht",0,p=>komma(p.schnitt))}
+    ${zeile("Einwort-Antworten",0,p=>pct(p.trocken,p.n)+" %")}
+    ${zeile("Doppeltexte",p=>p.doppel)}
+    ${zeile("Längste Serie am Stück",p=>p.serieMax)}
+    ${zeile("Gesprächsstarts",p=>p.starts)}
+    ${zeile("Fragen gestellt",p=>p.fragen)}
+    ${zeile("Entschuldigt",p=>p.sorry)}
+    ${zeile("Gelacht",p=>p.lacher)}
+    ${zeile("Flirtsignale",p=>p.flirt)}
+    ${zeile("Nachts (0–5 Uhr)",p=>p.nacht)}
+    ${zeile("Sprachnachrichten",p=>p.sprach)}
+    ${zeile("Gelöschte Nachrichten",p=>p.geloescht)}
+    ${zeile("Emojis",p=>p.emojis)}</table>`, true);
+
+  bubble(`<h2>Lieblings-Emojis</h2>`+L.map(n=>{const t=P[n].topEmojis;
+    return `<p><b>${esc(n)}</b><br><span class="emo">${t.length?t.map(e=>e[0]).join(""):"—"}</span><br>
+    <span class="ded">${t.length?t.map(e=>e[0]+" "+fmt(e[1])).join(" · "):"benutzt keine Emojis"}</span></p>`;}).join(""));
+
+  const maxH = Math.max(...a.stunden,1), sp = a.stunden.indexOf(maxH);
+  bubble(`<h2>Wann ihr schreibt</h2>
+    <div class="hours">${a.stunden.map(h=>`<i style="height:${Math.max(3,h/maxH*100)}%"></i>`).join("")}</div>
+    <div class="hlab"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+    <p style="margin-top:10px">Spitze um <b>${sp}:00 Uhr</b>. Aktivster Wochentag: <b>${WT[a.tage.indexOf(Math.max(...a.tage))]}</b>.</p>`, true);
+
+  const rd = new Date(a.aktivsterTag[0]);
+  bubble(`<h2>Rekorde</h2>
+    <p>Lautester Tag: <b>${rd.toLocaleDateString("de-DE",{day:"2-digit",month:"long",year:"numeric"})}</b> mit ${fmt(a.aktivsterTag[1])} Nachrichten.</p>
+    <p>Längste Funkstille: <b>${komma(a.stilleTage)} Tage</b>${a.stilleAb?" ab dem "+a.stilleAb.toLocaleDateString("de-DE"):""}.</p>
+    <p>Schnitt: <b>${komma(a.gesamt/Math.max(1,a.aktiveTage))}</b> Nachrichten pro aktivem Tag.</p>`);
+
+  bubble(`<h2>Eure Wörter</h2>`+L.map(n=>
+    `<p><b>${esc(n)}</b></p><div class="chips">${P[n].topWoerter.map(w=>`<span class="chip">${esc(w[0])} <span class="ded">${w[1]}</span></span>`).join("")||'<span class="ded">zu wenig Text</span>'}</div>`).join(""), true);
+
+  const bar = document.createElement("div"); bar.className = "actions";
+  bar.innerHTML = `<button class="btn p" id="wrapped">Wrapped ansehen</button>
+    <button class="btn" id="copy">Zusammenfassung kopieren</button>
+    <button class="btn" id="neu">Anderen Chat laden</button>`;
+  thread.appendChild(bar);
+  $("#wrapped").onclick = () => storyStart(a);
+  $("#neu").onclick = () => { thread.style.display="none"; $("#ki").style.display="none"; window.scrollTo({top:0,behavior:"smooth"}); };
+  $("#copy").onclick = async () => {
+    const t = ["Chatautopsie — "+L.join(" & "), dt(a.von)+" bis "+dt(a.bis), "Nachrichten: "+fmt(a.gesamt),
+      ...L.map(n=>`${n}: ${fmt(P[n].n)} Nachrichten · ${komma(P[n].schnitt)} Wörter/Nachricht · Antwortzeit ${dauer(P[n].medianAntwort)} · Cringe ${P[n].cringe.wert} · Rizz ${P[n].rizz.wert} · Toxizität ${P[n].tox.wert}`),
+      "Red Flags: "+(F.rot.slice(0,5).map(f=>f.t).join("; ")||"keine")].join("\n");
+    try{ await navigator.clipboard.writeText(t); $("#copy").textContent="Kopiert"; }
+    catch{ $("#copy").textContent="Kopieren blockiert"; }
+    setTimeout(()=>$("#copy").textContent="Zusammenfassung kopieren",2000);
+  };
+  ollamaSuchen();
+  thread.scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+/* ---------- Wrapped ---------- */
+let karten = [], kIdx = 0;
+const PAL = [["#3B1E6E","#8E3BD8"],["#7A0F3C","#E8305C"],["#0B3B36","#10A08C"],["#4A2A00","#D9871F"],["#14204F","#3D6BE8"],["#4B1055","#C13BA0"]];
+function storyStart(a){
+  const L = a.leute, P = a.P, F = flaggen(a), top = L.map(n=>[n,P[n].n]).sort((x,y)=>y[1]-x[1])[0];
+  karten = [
+    {k:"Euer Chat in Zahlen", v:fmt(a.gesamt), s:"Nachrichten zwischen "+L.join(" und ")+"."},
+    {k:"Geschrieben wurde an", v:fmt(a.aktiveTage), s:"verschiedenen Tagen. Im Schnitt "+komma(a.gesamt/Math.max(1,a.aktiveTage))+" Nachrichten pro Tag."},
+    {k:"Wortführer", v:esc(top[0].split(" ")[0]), s:pct(top[1],a.gesamt)+" % aller Nachrichten kommen von hier."},
+    {k:"Typische Antwortzeit", v:dauer(P[L[0]].medianAntwort), s:esc(L[0])+" braucht so lange"+(L[1]?", "+esc(L[1])+" braucht "+dauer(P[L[1]].medianAntwort):"")+"."},
+    {k:"Cringe-Score", v:P[L[0]].cringe.wert+"", s:esc(L[0])+": "+urteilC(P[L[0]].cringe.wert)[0]+"."},
+    {k:"Red Flags gefunden", v:F.rot.length+"", s:F.rot.length?F.rot[0].t+".":"Keine einzige. Verdächtig."},
+    {k:"Längste Funkstille", v:komma(a.stilleTage), s:"Tage ohne ein einziges Wort."},
+    {k:"Lieblings-Emoji", v:(P[L[0]].topEmojis[0]?.[0])||"—", s:esc(L[0])+" hat es "+fmt(P[L[0]].topEmojis[0]?.[1]||0)+"-mal geschickt."}
+  ];
+  if(a.interesse) karten.splice(5,0,{k:"Wer bemüht sich mehr", v:a.interesse.px+"%", s:esc(a.interesse.px>=50?a.interesse.x:a.interesse.y)+" trägt den Chat."});
+  kIdx = 0; $("#story").classList.add("on"); zeigeKarte();
+}
+function zeigeKarte(){
+  const c = karten[kIdx], p = PAL[kIdx % PAL.length];
+  $("#card").style.background = `linear-gradient(155deg, ${p[0]}, ${p[1]})`;
+  $("#card").innerHTML = `<div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div>`;
+  $("#dots").innerHTML = karten.map((_,i)=>`<i class="${i<=kIdx?"act":""}"></i>`).join("");
+  $("#sNext").textContent = kIdx === karten.length-1 ? "Fertig" : "Weiter";
+}
+$("#sNext").onclick = () => { if(kIdx < karten.length-1){ kIdx++; zeigeKarte(); } else $("#story").classList.remove("on"); };
+$("#sClose").onclick = () => $("#story").classList.remove("on");
+$("#card").onclick = e => { const l = e.clientX < window.innerWidth/2; if(l && kIdx>0){ kIdx--; zeigeKarte(); } else if(!l && kIdx<karten.length-1){ kIdx++; zeigeKarte(); } };
+$("#sPng").onclick = () => {
+  const c = karten[kIdx], p = PAL[kIdx % PAL.length];
+  const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350;
+  const x = cv.getContext("2d");
+  const g = x.createLinearGradient(0,0,1080,1350); g.addColorStop(0,p[0]); g.addColorStop(1,p[1]);
+  x.fillStyle = g; x.fillRect(0,0,1080,1350);
+  x.fillStyle = "rgba(255,255,255,.8)"; x.font = "600 38px Instrument Sans, sans-serif";
+  x.fillText(c.k, 90, 520);
+  x.fillStyle = "#fff";
+  let gr = c.v.length > 8 ? 110 : c.v.length > 4 ? 150 : 200;
+  x.font = "800 "+gr+"px Bricolage Grotesque, sans-serif";
+  x.fillText(c.v, 90, 520 + gr*0.95);
+  x.font = "400 42px Instrument Sans, sans-serif"; x.fillStyle = "rgba(255,255,255,.93)";
+  const worte = c.s.replace(/<[^>]+>/g,"").split(" "); let z = "", y = 560 + gr*1.1;
+  worte.forEach(w => { const t = z ? z+" "+w : w;
+    if(x.measureText(t).width > 890){ x.fillText(z, 90, y); y += 56; z = w; } else z = t; });
+  x.fillText(z, 90, y);
+  x.font = "600 30px Instrument Sans, sans-serif"; x.fillStyle = "rgba(255,255,255,.55)";
+  x.fillText("Chatautopsie · lokal ausgewertet", 90, 1250);
+  cv.toBlob(b => { const u = URL.createObjectURL(b), l = document.createElement("a");
+    l.href = u; l.download = "chatautopsie-"+(kIdx+1)+".png"; l.click(); URL.revokeObjectURL(u); });
+};
+
+/* ---------- Lokale KI (Ollama) ---------- */
+const OLL = "http://127.0.0.1:11434";
+const lokalGehostet = location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+function kiStatus(txt, cls){ $("#kiStatus").innerHTML = `<span class="dot ${cls||""}"></span>${txt}`; }
+
+async function ollamaSuchen(){
+  const panel = $("#ki"); panel.style.display = "block";
+  if(!lokalGehostet){
+    kiStatus("Diese Seite läuft nicht auf deinem Rechner. Lade die Datei herunter und öffne sie lokal, dann kann sie mit Ollama sprechen.", "off");
+    $("#kiModell").style.display = "none"; $("#kiStart").style.display = "none"; return;
+  }
+  kiStatus("Suche nach Ollama …");
+  try{
+    const ctl = new AbortController(); setTimeout(()=>ctl.abort(), 2500);
+    const r = await fetch(OLL+"/api/tags", {signal: ctl.signal});
+    const j = await r.json();
+    if(!j.models?.length){ kiStatus("Ollama läuft, hat aber kein Modell. Hol dir eins: ollama pull qwen3:8b", "off"); return; }
+    $("#kiModell").innerHTML = j.models.map(m=>`<option value="${esc(m.name)}">${esc(m.name)}</option>`).join("");
+    kiStatus("Ollama erreichbar · "+j.models.length+" Modell(e)", "on");
+    $("#kiStart").disabled = false;
+  }catch(e){
+    kiStatus("Ollama nicht erreichbar. Starte es mit: OLLAMA_ORIGINS=\"*\" ollama serve", "off");
+  }
+}
+
+function proben(msgs, fenster, laenge){
+  const out = [], schritt = Math.max(1, Math.floor(msgs.length/fenster));
+  for(let i = 0; i < msgs.length; i += schritt){
+    const teil = msgs.slice(i, i+laenge).filter(m => !MEDIEN.test(m.txt) && m.txt.trim().length > 1);
+    if(teil.length < 3) continue;
+    out.push(teil.map(m => m.von.split(" ")[0]+": "+m.txt.replace(/\n/g," ").slice(0,180)).join("\n"));
+    if(out.length >= fenster) break;
+  }
+  return out.join("\n---\n");
+}
+
+$("#kiStart").onclick = async () => {
+  if(!A) return;
+  const btn = $("#kiStart"); btn.disabled = true; btn.textContent = "Denkt nach …";
+  const L = A.leute, P = A.P;
+  const zahlen = L.map(n => {
+    const p = P[n];
+    return `${n}: ${p.n} Nachrichten, ${komma(p.schnitt)} Wörter/Nachricht, Antwortzeit ${dauer(p.medianAntwort)}, ${p.doppel} Doppeltexte, ${p.fragen} Fragen, ${p.sorry} Entschuldigungen, ${pct(p.trocken,p.n)}% Einwort-Antworten, Cringe ${p.cringe.wert}, Rizz ${p.rizz.wert}, Toxizität ${p.tox.wert}`;
+  }).join("\n");
+  const sys = `Du bist ein nüchterner, trockener Beziehungs- und Kommunikationsanalyst. Du schreibst auf Deutsch, per Du, knapp und pointiert. Du darfst spitz sein, aber nie beleidigend oder demütigend.
+HARTE REGELN:
+- Behaupte NIEMALS Dinge, die aus einem Textexport nicht hervorgehen (Blockierungen, Screenshots, gelesen/ungelesen, Untreue, Diagnosen).
+- Jede Aussage muss sich auf ein Zitat aus den Auszügen oder auf eine genannte Kennzahl stützen.
+- Keine psychiatrischen Etiketten, keine Ratschläge zum Beenden von Beziehungen.
+Antworte AUSSCHLIESSLICH mit JSON in genau dieser Form, ohne Markdown:
+{"fazit":"2-3 Sätze zur Gesamtdynamik","redflags":[{"titel":"kurz","warum":"1 Satz","beleg":"kurzes wörtliches Zitat aus dem Chat"}],"greenflags":[{"titel":"kurz","warum":"1 Satz","beleg":"Zitat"}],"icks":["max 4 konkrete Fremdscham-Momente, je 1 Satz mit Zitat"],"personen":[{"name":"Name","einschaetzung":"2 Sätze über den Schreibstil dieser Person"}]}`;
+  const usr = `KENNZAHLEN:\n${zahlen}\n\nCHATAUSZÜGE (über den gesamten Zeitraum verteilt):\n${proben(A.msgs, 30, 10)}`;
+  try{
+    const r = await fetch(OLL+"/api/chat", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({model: $("#kiModell").value, stream:false, format:"json",
+        options:{temperature:.7, num_ctx:8192}, messages:[{role:"system",content:sys},{role:"user",content:usr}]})});
+    const j = await r.json();
+    const roh = (j.message?.content || "").replace(/```json|```/g,"").trim();
+    zeigeKi(JSON.parse(roh));
+    kiStatus("Analyse fertig · lokal berechnet", "on");
+  }catch(e){
+    kiStatus("Das Modell hat kein gültiges Ergebnis geliefert. Versuch es nochmal oder nimm ein größeres Modell.", "off");
+  }
+  btn.disabled = false; btn.textContent = "Analyse starten";
+};
+
+function zeigeKi(k){
+  verz = 0;
+  const liste = (arr, ic) => (arr||[]).slice(0,6).map(f=>
+    `<div class="flag"><span class="ic">${ic}</span><div><b>${esc(f.titel||"")}</b><span>${esc(f.warum||"")}</span>
+     ${f.beleg?`<span class="beleg">„${esc(f.beleg)}"</span>`:""}</div></div>`).join("") || '<p class="ded">Nichts gefunden.</p>';
+  if(k.fazit) bubble(`<h2>KI-Fazit · lokal gerechnet</h2><p>${esc(k.fazit)}</p>`);
+  bubble(`<h2>Red Flags laut Modell</h2>${liste(k.redflags,"🚩")}`, true);
+  bubble(`<h2>Green Flags laut Modell</h2>${liste(k.greenflags,"🟢")}`);
+  if(k.icks?.length) bubble(`<h2>Fremdscham-Momente</h2>`+k.icks.slice(0,4).map(i=>`<p>· ${esc(i)}</p>`).join(""), true);
+  if(k.personen?.length) bubble(`<h2>Schreibstil</h2>`+k.personen.map(p=>`<p><b>${esc(p.name)}</b><br><span class="ded">${esc(p.einschaetzung)}</span></p>`).join(""));
+  thread.lastElementChild.scrollIntoView({behavior:"smooth", block:"center"});
+}
+
+/* ---------- Eingang ---------- */
+async function verarbeite(f){
+  $("#dropText").textContent = "Wird gelesen …";
+  try{
+    const text = /\.zip$/i.test(f.name) ? await ausZip(await f.arrayBuffer()) : await f.text();
+    starte(text);
+  }catch(e){ fail("Die Datei konnte nicht gelesen werden. Exportiere den Chat noch einmal <b>ohne Medien</b>."); }
+  $("#dropText").textContent = "Chat-Datei auswählen (.txt oder .zip)";
+}
+function starte(text){
+  const msgs = parse(text);
+  if(msgs.length < 10){ fail("Darin stecken keine erkennbaren WhatsApp-Nachrichten. Exportiere den Chat direkt aus WhatsApp <b>ohne Medien</b>."); return; }
+  zeige(analyse(msgs));
+}
+const drop = $("#drop"), input = $("#file");
+$("#pick").onclick = () => input.click();
+drop.onclick = e => { if(e.target.id !== "pick") input.click(); };
+input.onchange = () => input.files[0] && verarbeite(input.files[0]);
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => e.dataTransfer.files[0] && verarbeite(e.dataTransfer.files[0]));
+$("#theme").onclick = () => {
+  const d = matchMedia("(prefers-color-scheme: dark)").matches;
+  const j = document.documentElement.getAttribute("data-theme") || (d ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", j === "dark" ? "light" : "dark");
+};
+$("#demo").onclick = () => {
+  const a = "Mara", b = "Jonas";
+  const aS = ["hey :)","was machst du grade?","ich hab heute an dich gedacht 😊","sag mal","bist du noch wach?","hahaha das ist so gut 😂😂","sorry wenn ich nerve","und wie war dein tag?","ich hätte da eine idee fürs wochenende!!","🥺","schlaf gut ❤️","hast du das gesehen?","ich schreib dir später nochmal","ehrlich gesagt vermisse ich das ein bisschen","sorry das war blöd von mir","du meldest dich ja nie von selbst","wollen wir uns treffen?"];
+  const bS = ["ja","passt","hm","bin unterwegs","ok","später","ne heute nicht","alles gut","jo","kp","mal schauen","ja stimmt","vergiss es","keine ahnung"];
+  let d = new Date(2025,2,3,9,0); const out = [];
+  const z = (n,t)=>`[${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getFullYear()).slice(2)}, ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}:00] ${n}: ${t}`;
+  for(let i=0;i<1400;i++){
+    const m = Math.random() < .68;
+    d = new Date(d.getTime() + (m ? 3+Math.random()*40 : 40+Math.random()*420)*60000);
+    out.push(z(m?a:b, (m?aS:bS)[Math.floor(Math.random()*(m?aS:bS).length)]));
+  }
+  starte(out.join("\n"));
+};
+</script>
+</body>
+</html>

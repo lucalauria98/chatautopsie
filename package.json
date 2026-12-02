@@ -1,0 +1,19 @@
+{
+  "name": "chatautopsie",
+  "version": "1.0.0",
+  "description": "Lokale Chat-Analyse mit KI-Coaching. Läuft komplett offline auf deinem Mac.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "chatautopsie": "bin/chatautopsie.js"
+  },
+  "scripts": {
+    "start": "node bin/chatautopsie.js",
+    "dev": "node --watch bin/chatautopsie.js",
+    "test": "node test/lauf.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {}
+}

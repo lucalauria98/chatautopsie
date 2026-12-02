@@ -1,0 +1,35 @@
+node_modules/
+.DS_Store
+*.log
+
+# Chatverläufe gehören nicht ins Repository — auch nicht versehentlich.
+*.txt
+*.zip
+!README*.txt
+
+# --- AppDashboard: nie hochladen ---
+.DS_Store
+node_modules/
+.next/
+dist/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.venv/
+venv*/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+.data/
+modelle/
+*.bin
+*.pem
+*.p12
+*.key
