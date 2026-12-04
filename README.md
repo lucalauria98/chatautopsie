@@ -8,6 +8,9 @@ KI-Schritt lieber Claude oder ChatGPT nehmen will, kann das zuschalten; dann
 verlassen Ausschnitte den Rechner, und das Programm sagt es jedes Mal.
 Siehe [docs/anbieter.md](docs/anbieter.md).
 
+<img width="1098" height="696" alt="grafik" src="https://github.com/user-attachments/assets/d875211a-9437-4dae-82a1-4f9b27e87f21" />
+
+
 ```bash
 npm start
 ```
