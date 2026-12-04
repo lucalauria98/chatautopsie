@@ -1,14 +1,29 @@
 # Chatautopsie
 
-Chatverläufe analysieren und daraus lernen, besser zu kommunizieren — auf dem
-eigenen Rechner. Kein Upload, keine Cloud, kein Konto.
+Chatverläufe analysieren und daraus lernen, besser zu kommunizieren .
+Lokal mit Ollama oder APi mit dem Modell deiner Wahl.
 
-Die Zahlen rechnet das Programm immer selbst. Wer für den optionalen
-KI-Schritt lieber Claude oder ChatGPT nehmen will, kann das zuschalten; dann
-verlassen Ausschnitte den Rechner, und das Programm sagt es jedes Mal.
-Siehe [docs/anbieter.md](docs/anbieter.md).
+
+Beispiel mit einem Fiktiven Chat : 
 
 <img width="1098" height="696" alt="grafik" src="https://github.com/user-attachments/assets/d875211a-9437-4dae-82a1-4f9b27e87f21" />
+<img width="817" height="934" alt="grafik" src="https://github.com/user-attachments/assets/ab018536-cd58-4db9-98da-a5b11468b2bb" />
+<img width="807" height="1126" alt="grafik" src="https://github.com/user-attachments/assets/050327e8-b8f8-4641-903c-96e4fdea474d" />
+<img width="804" height="378" alt="grafik" src="https://github.com/user-attachments/assets/77008fd9-27f9-4f1f-b98a-f67dd4953a1e" />
+<img width="745" height="833" alt="grafik" src="https://github.com/user-attachments/assets/cbce1780-567c-4c11-a8c6-5cdb907c8e23" />
+<img width="811" height="1149" alt="grafik" src="https://github.com/user-attachments/assets/51e6a2f3-8623-4e8d-9637-98686d63a2fa" />
+
+
+
+Siehe [docs/anbieter.md](docs/anbieter.md).
+
+
+
+
+
+
+
+
 
 
 ```bash
