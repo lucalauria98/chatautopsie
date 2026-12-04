@@ -4,7 +4,7 @@ Chatverläufe analysieren und daraus lernen, besser zu kommunizieren .
 Lokal mit Ollama oder APi mit dem Modell deiner Wahl.
 
 
-Beispiel mit einem Fiktiven Chat : 
+Beispiel mit einem fiktiven dummy Chat : 
 
 <img width="1098" height="696" alt="grafik" src="https://github.com/user-attachments/assets/d875211a-9437-4dae-82a1-4f9b27e87f21" />
 <img width="817" height="934" alt="grafik" src="https://github.com/user-attachments/assets/ab018536-cd58-4db9-98da-a5b11468b2bb" />
