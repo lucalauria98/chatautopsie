@@ -3,13 +3,16 @@ import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { analysieren } from "../core/analyze.js";
 import { adapterListe } from "../core/adapters/index.js";
-import { textAusZip, istZip } from "./zip.js";
+import { ausschnitte } from "../core/sampler.js";
 import * as speicher from "./store.js";
-import { erreichbar, modelle } from "./ollama.js";
+import { dateiAusRohdaten, berichtAusDatei } from "./analyse.js";
+import { zustand as anbieterZustand, einstellungsSicht } from "./ai/anbieter/index.js";
+import { schluesselLaden } from "./ai/anbieter/schluessel.js";
+import { konfigLaden, zugangAnlegen, zugangAendern, zugangEntfernen, optionenSetzen } from "./ai/anbieter/konfig.js";
 import { lauf } from "./ai/pipeline.js";
 import { alsMarkdown } from "./report.js";
+import { mcpHttp, mcpAktiv } from "../mcp/http.js";
 
 const WEB = fileURLToPath(new URL("../web/", import.meta.url));
 const CORE = fileURLToPath(new URL("../core/", import.meta.url));
@@ -28,6 +31,8 @@ const TYPEN = {
 
 export async function starten({ port = 4788, host = "127.0.0.1" } = {}) {
   await speicher.vorbereiten();
+  await schluesselLaden();
+  await konfigLaden();
 
   const server = createServer((req, res) => {
     behandeln(req, res).catch((e) => {
@@ -51,11 +56,24 @@ async function behandeln(req, res) {
   const url = new URL(req.url, "http://localhost");
   const weg = url.pathname;
 
-  /* Nur lokale Aufrufe. Der Server hält Chatverläufe — er hat im Netz nichts verloren. */
+  /* Nur lokale Aufrufe. Der Server hält Chatverläufe — er hat im Netz nichts verloren.
+
+     Ausgenommen ist /mcp: dieser Weg ist absichtlich für einen entfernten
+     Client gedacht, der seine eigene Herkunft mitschickt (ChatGPT etwa), und
+     wird nicht über die Herkunft, sondern über ein Token abgesichert. */
   const herkunft = req.headers.origin;
-  if (herkunft && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(herkunft))
+  const istMcp = weg === "/mcp" || weg.startsWith("/mcp/");
+  if (!istMcp && herkunft && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(herkunft))
     return json(res, 403, { fehler: "Nur lokale Aufrufe erlaubt." });
 
+  /* Auch der Host muss lokal sein. Sonst könnte eine fremde Seite ihren Namen
+     auf 127.0.0.1 umbiegen (DNS-Rebinding), wäre damit „gleicher Ursprung“
+     und dürfte Chats lesen oder die Adresse eines Zugangs auf ihren eigenen
+     Server ändern. Der Host-Kopf verrät den Namen, unter dem gefragt wurde. */
+  if (!istMcp && !lokalerHost(req.headers.host))
+    return json(res, 403, { fehler: "Nur lokale Aufrufe erlaubt. Öffne die Oberfläche über 127.0.0.1 oder localhost." });
+
+  if (istMcp) return mcpHttp(req, res, url);
   if (weg.startsWith("/api/")) return api(req, res, url);
   return statisch(res, weg);
 }
@@ -66,10 +84,16 @@ async function api(req, res, url) {
   const m = (muster) => weg.match(muster);
 
   if (weg === "/status" && req.method === "GET") {
-    const da = await erreichbar();
+    const anbieter = await anbieterZustand();
+    const lokal = anbieter.find((a) => a.id === "ollama");
     return json(res, 200, {
-      ollama: da,
-      modelle: da ? await modelle().catch(() => []) : [],
+      /* `ollama` und `modelle` bleiben erhalten, damit alte Clients weiter
+         funktionieren. `modelle` enthält jetzt alle Anbieter; die lokalen
+         Namen stehen darin unverändert. */
+      ollama: Boolean(lokal?.da),
+      modelle: anbieter.flatMap((a) => a.modelle),
+      anbieter,
+      mcp: { httpAktiv: mcpAktiv(), stdio: "node mcp/server.js" },
       adapter: adapterListe(),
       einstellungen: await speicher.einstellungen(),
       speicherBytes: await speicher.platzbedarf(),
@@ -80,33 +104,13 @@ async function api(req, res, url) {
   if (weg === "/analyse" && req.method === "POST") {
     const roh = await koerper(req);
     const name = decodeURIComponent(req.headers["x-dateiname"] || "chat.txt");
+    const datei = dateiAusRohdaten(roh, name);
 
-    let datei;
-    if (istZip(roh)) {
-      const drin = textAusZip(roh);
-      /* WhatsApp nennt die Datei im Archiv immer "_chat.txt". Der ZIP-Name
-         trägt dagegen den Chatnamen — den will man im Titel sehen. */
-      const nichtssagend = /^_chat\.(txt|json)$/i.test(drin.name || "");
-      datei = { name: nichtssagend ? name.replace(/\.zip$/i, ".txt") : drin.name || name, text: drin.text };
-    } else {
-      datei = { name, text: roh.toString("utf8") };
-    }
-
-    const fp = speicher.fingerabdruck(datei.text);
-    const vorhanden = await speicher.findeNachFingerabdruck(fp);
-    if (vorhanden && url.searchParams.get("neu") !== "1") {
-      return json(res, 200, { id: vorhanden, bekannt: true });
-    }
-
-    let bericht;
     try {
-      bericht = analysieren(datei);
+      return json(res, 200, await berichtAusDatei(datei, { neu: url.searchParams.get("neu") === "1" }));
     } catch (e) {
       return json(res, 422, { fehler: e.message, code: e.code || "PARSE" });
     }
-    bericht.meta.fingerabdruck = fp;
-    const id = await speicher.sichern(bericht);
-    return json(res, 200, { id, bekannt: false });
   }
 
   if (weg === "/bibliothek" && req.method === "GET")
@@ -135,6 +139,37 @@ async function api(req, res, url) {
     return json(res, 200, { ok: true, ich: name });
   }
 
+  /* Wortlaut, blätterbar. Bewusst eine eigene Route: Zahlen und Text sollen
+     sich getrennt abrufen lassen, damit man das eine nutzen kann, ohne das
+     andere herauszugeben. */
+  if ((m(/^\/bericht\/([\w-]+)\/nachrichten$/)) && req.method === "GET") {
+    const id = m(/^\/bericht\/([\w-]+)\/nachrichten$/)[1];
+    let bericht;
+    try { bericht = await speicher.laden(id, true); }
+    catch { return json(res, 404, { fehler: "Bericht nicht gefunden." }); }
+
+    const person = url.searchParams.get("person");
+    const suche = url.searchParams.get("suche");
+    let liste = bericht.nachrichten;
+    if (person) liste = liste.filter((x) => x.von === person);
+    if (suche) liste = liste.filter((x) => x.txt?.toLowerCase().includes(suche.toLowerCase()));
+
+    const von = Math.max(0, Number(url.searchParams.get("von") || 0));
+    const anzahl = Math.min(Math.max(1, Number(url.searchParams.get("anzahl") || 100)), 500);
+    return json(res, 200, {
+      treffer: liste.length, von, gezeigt: Math.min(anzahl, Math.max(0, liste.length - von)),
+      nachrichten: liste.slice(von, von + anzahl),
+    });
+  }
+
+  if ((m(/^\/bericht\/([\w-]+)\/ausschnitte$/)) && req.method === "GET") {
+    const id = m(/^\/bericht\/([\w-]+)\/ausschnitte$/)[1];
+    let bericht;
+    try { bericht = await speicher.laden(id, true); }
+    catch { return json(res, 404, { fehler: "Bericht nicht gefunden." }); }
+    return json(res, 200, ausschnitte(bericht.nachrichten, url.searchParams.get("person")));
+  }
+
   if ((m(/^\/bericht\/([\w-]+)\/markdown$/)) && req.method === "GET") {
     const bericht = await speicher.laden(m(/^\/bericht\/([\w-]+)\/markdown$/)[1]);
     res.writeHead(200, {
@@ -146,6 +181,40 @@ async function api(req, res, url) {
 
   if ((m(/^\/ki\/([\w-]+)$/)) && req.method === "GET") {
     return kiStream(req, res, m(/^\/ki\/([\w-]+)$/)[1], url);
+  }
+
+  /* Zugänge zu Modellen. Schlüssel gehen nur hinein, nie heraus. */
+  if (weg === "/anbieter" && req.method === "GET")
+    return json(res, 200, await einstellungsSicht({ frisch: url.searchParams.get("frisch") === "1" }));
+
+  if (weg === "/anbieter" && req.method === "POST") {
+    return zugangsAntwort(res, async () => {
+      const e = await zugangAnlegen(await jsonKoerper(req));
+      return { id: e.id };
+    });
+  }
+
+  if (weg === "/anbieter" && req.method === "PUT") {
+    return zugangsAntwort(res, async () => {
+      await optionenSetzen(await jsonKoerper(req));
+      return { ok: true };
+    });
+  }
+
+  if ((m(/^\/anbieter\/([\w-]+)$/)) && req.method === "PUT") {
+    const id = m(/^\/anbieter\/([\w-]+)$/)[1];
+    return zugangsAntwort(res, async () => {
+      const e = await zugangAendern(id, await jsonKoerper(req));
+      return { id: e.id };
+    });
+  }
+
+  if ((m(/^\/anbieter\/([\w-]+)$/)) && req.method === "DELETE") {
+    const id = m(/^\/anbieter\/([\w-]+)$/)[1];
+    return zugangsAntwort(res, async () => {
+      await zugangEntfernen(id);
+      return { ok: true };
+    });
   }
 
   if (weg === "/einstellungen" && req.method === "POST") {
@@ -220,6 +289,29 @@ async function statisch(res, weg) {
 }
 
 /* ---------------- Werkzeug ---------------- */
+
+/** Unter welchem Namen wurde gefragt? Nur die drei Schreibweisen dieses Rechners zählen. */
+export function lokalerHost(host) {
+  return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(host || ""));
+}
+
+async function jsonKoerper(req) {
+  try { return JSON.parse((await koerper(req)).toString("utf8") || "{}"); }
+  catch { throw Object.assign(new Error("Der Anfragekörper ist kein gültiges JSON."), { code: "UNGUELTIG" }); }
+}
+
+/* Eingabefehler sind 400 mit einer Meldung, die man in der Oberfläche zeigen
+   kann. Alles andere ist ein echter Fehler und geht an den äußeren Fänger. */
+async function zugangsAntwort(res, arbeit) {
+  try {
+    return json(res, 200, await arbeit());
+  } catch (e) {
+    if (e.code === "UNGUELTIG") return json(res, 400, { fehler: e.message, code: e.code });
+    if (e.code === "FEHLT") return json(res, 404, { fehler: e.message, code: e.code });
+    throw e;
+  }
+}
+
 function json(res, status, daten) {
   const text = JSON.stringify(daten);
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });

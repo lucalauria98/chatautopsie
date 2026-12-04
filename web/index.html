@@ -36,7 +36,11 @@
     <nav class="bibliothek" id="bibliothek" aria-label="Gespeicherte Analysen"></nav>
 
     <div class="fuss">
-      <div class="zustand" id="ollamaZustand"><span class="punkt"></span>Suche Ollama …</div>
+      <button class="navKnopf" id="einstellungenKnopf" aria-current="false">
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h7M13 4h1M2 12h1M7 12h7"/><circle cx="11" cy="4" r="2"/><circle cx="5" cy="12" r="2"/></svg>
+        Einstellungen
+      </button>
+      <div class="zustand" id="ollamaZustand"><span class="punkt"></span>Suche Modelle …</div>
       <select class="modell" id="modellWahl" aria-label="KI-Modell"><option>—</option></select>
       <div class="fussZeile">
         <button class="mini" id="themeWechsel">Hell / Dunkel</button>

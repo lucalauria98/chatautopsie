@@ -9,7 +9,11 @@ export function alsMarkdown(b) {
 
   z.push(`# Chatautopsie — ${b.meta.titel}\n`);
   p(`*${b.meta.plattformLabel} · ${datum(b.meta.von)} bis ${datum(b.meta.bis)} · ${zahl(b.meta.gesamt)} Nachrichten an ${zahl(b.gespraech.aktiveTage)} Tagen*`);
-  p(`> Lokal berechnet am ${datum(b.meta.erstellt)}. Diese Datei hat den Rechner nie verlassen.`);
+  /* Die Herkunftszeile muss stimmen: wer die KI-Analyse über einen
+     Cloud-Anbieter laufen lässt, soll das im Export schwarz auf weiß sehen. */
+  p(b.ki?.anbieter?.cloud
+    ? `> Kennzahlen lokal berechnet am ${datum(b.meta.erstellt)}. Für die KI-Analyse gingen Chatausschnitte an ${b.ki.anbieter.label}.`
+    : `> Lokal berechnet am ${datum(b.meta.erstellt)}. Diese Datei hat den Rechner nie verlassen.`);
 
   h(2, "Auf einen Blick");
   z.push("| | " + b.meta.teilnehmer.join(" | ") + " |");
@@ -58,7 +62,7 @@ export function alsMarkdown(b) {
 
   if (b.ki) {
     h(2, "KI-Analyse");
-    p(`*Modell: ${b.ki.modell}, lokal gerechnet*`);
+    p(`*Modell: ${b.ki.modell} · ${b.ki.anbieter?.cloud ? `gerechnet bei ${b.ki.anbieter.label}` : "lokal gerechnet"}*`);
     const d = b.ki.diagnose;
     if (d) {
       if (d.fazit) p(d.fazit);

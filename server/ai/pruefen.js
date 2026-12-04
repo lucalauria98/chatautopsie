@@ -50,6 +50,113 @@ const klasseVon = (text) => KLASSEN.find(([, r]) => r.test(text))?.[0] ?? null;
 
 const fragen = (s) => (String(s).match(/\?/g) || []).length;
 
+/* ---------- Belege gegen den Chat ----------
+
+   „Jede Aussage mit wörtlichem Zitat" steht im Prompt. Ob das Zitat wirklich
+   so geschrieben wurde, prüft dort niemand, und ein erfundenes Zitat ist
+   schlimmer als gar keins: Es leiht einer erfundenen Aussage die
+   Glaubwürdigkeit des echten Chats.
+
+   Verglichen wird nach Buchstaben und Ziffern. Satzzeichen, Emojis,
+   Anführungszeichen und Groß- und Kleinschreibung zählen nicht, denn die
+   ändert ein Modell beim Abschreiben gern, ohne etwas zu erfinden. Ein „…"
+   im Zitat trennt Stücke, die jedes für sich im Chat stehen müssen.
+   Längere Zitate dürfen leicht abweichen (vier von fünf Wörtern aus einer
+   einzigen Nachricht), weil Modelle beim Abschreiben Tippfehler glätten. */
+
+const normal = (s) => String(s ?? "").normalize("NFKC").toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/* "Anna: hey" — so steht es im Material. Ob das Modell den Namen mitzitiert,
+   ist Zufall; beides muss gehen. */
+const ohneSprecher = (s) => s.replace(/^\s*[^:\n]{1,30}:\s+/, "");
+
+const NAEHE_AB_WOERTERN = 4;
+const NAEHE_ANTEIL = 0.8;
+
+/**
+ * Baut eine Suche über alle Nachrichten eines Chats.
+ * @param {Array<{von:string, txt:string}>} nachrichten
+ * @returns {(beleg:string, optionen?:{von?:string}) => boolean}
+ *   true, wenn das Zitat so im Chat steht. Ein Zitat ohne Buchstaben und
+ *   Ziffern (nur Emojis) ist nicht prüfbar und gilt als gefunden.
+ */
+export function belegSucher(nachrichten) {
+  const zeilen = (nachrichten || []).filter((m) => typeof m?.txt === "string" && m.txt.trim());
+  const texte = zeilen.map((m) => normal(m.txt));
+  const umschliessen = (liste) => " " + liste.join(" ") + " ";
+
+  const alle = {
+    texte,
+    ohne: umschliessen(texte),
+    mit: umschliessen(texte.map((t, i) => `${normal(String(zeilen[i].von).split(" ")[0])} ${t}`)),
+  };
+  const proPerson = new Map();
+  const bereich = (von) => {
+    if (!von) return alle;
+    if (!proPerson.has(von)) {
+      const eigene = texte.filter((_, i) => zeilen[i].von === von);
+      proPerson.set(von, { texte: eigene, ohne: umschliessen(eigene), mit: null });
+    }
+    return proPerson.get(von);
+  };
+
+  const nahe = (stueck, b) => {
+    const woerter = stueck.split(" ");
+    if (woerter.length < NAEHE_AB_WOERTERN) return false;
+    const noetig = Math.ceil(woerter.length * NAEHE_ANTEIL);
+    return b.texte.some((t) => {
+      const h = " " + t + " ";
+      let treffer = 0;
+      for (const w of woerter) if (h.includes(" " + w)) treffer++;
+      return treffer >= noetig;
+    });
+  };
+
+  const gefunden = (stueck, b) =>
+    b.ohne.includes(" " + stueck) || (b.mit?.includes(" " + stueck) ?? false) || nahe(stueck, b);
+
+  return (beleg, { von = null } = {}) => {
+    const b = bereich(von);
+    const stuecke = String(beleg ?? "")
+      .split(/…|\.{3,}|\n|\s\/\s/)
+      .map((s) => [normal(s), normal(ohneSprecher(s))])
+      .filter(([s]) => s);
+    if (!stuecke.length) return true;
+    return stuecke.every((varianten) => varianten.some((v) => v && gefunden(v, b)));
+  };
+}
+
+/**
+ * Räumt die Diagnose auf: Flaggen und Momente mit einem Zitat, das so nicht im
+ * Chat steht, fliegen raus. Einträge ganz ohne Zitat bleiben; die stützen
+ * sich auf Kennzahlen oder sagen nichts Nachprüfbares.
+ * @returns {{diagnose:object, verworfen:string[]}}
+ */
+export function diagnosePruefen(roh, steht) {
+  if (!roh || typeof roh !== "object" || !steht) return { diagnose: roh, verworfen: [] };
+  const verworfen = [];
+  const sieben = (liste, art) => (Array.isArray(liste) ? liste : []).filter((e) => {
+    if (!e?.beleg || steht(e.beleg)) return true;
+    verworfen.push(`${art} „${kuerzen(e.titel || e.was)}" — das Zitat „${kuerzen(e.beleg)}" steht so nicht im Chat.`);
+    return false;
+  });
+  return {
+    diagnose: {
+      ...roh,
+      redflags: sieben(roh.redflags, "Red Flag"),
+      greenflags: sieben(roh.greenflags, "Green Flag"),
+      momente: sieben(roh.momente, "Moment"),
+    },
+    verworfen,
+  };
+}
+
+const kuerzen = (s, n = 70) => {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  return t.length > n ? t.slice(0, n - 1) + "…" : t;
+};
+
 /**
  * Räumt die Coaching-Antwort auf und meldet, was entfernt wurde.
  *
@@ -58,9 +165,12 @@ const fragen = (s) => (String(s).match(/\?/g) || []).length;
  *   Das ist die Obergrenze: Sprachmodelle füllen eine Quote lieber, als eine
  *   kurze Liste abzugeben, und erfinden dafür Probleme. Hat die Engine nichts
  *   gefunden, darf das Modell bis zu drei eigene Beobachtungen beisteuern.
+ * @param {object} [pruefung]
+ * @param {Function} [pruefung.steht]  aus belegSucher(); ohne sie wird nicht gegen den Chat geprüft
+ * @param {string}   [pruefung.name]   wessen Nachrichten umformuliert werden dürfen
  * @returns {{coaching:object, verworfen:string[]}}
  */
-export function coachingPruefen(roh, anker = 0) {
+export function coachingPruefen(roh, anker = 0, { steht = null, name = null } = {}) {
   if (!roh || typeof roh !== "object") return { coaching: roh, verworfen: [] };
   const hoechstens = Math.min(4, anker > 0 ? anker : 3);
 
@@ -88,7 +198,7 @@ export function coachingPruefen(roh, anker = 0) {
       continue;
     }
 
-    t.umschreiben = umschreibungPruefen(t.umschreiben, t.titel, verworfen);
+    t.umschreiben = umschreibungPruefen(t.umschreiben, t.titel, verworfen, steht, name);
     if (klasse) belegteKlassen.add(klasse);
     behalten.push(t);
   }
@@ -100,13 +210,20 @@ export function coachingPruefen(roh, anker = 0) {
 }
 
 /** Eine Umformulierung darf die Nachricht nie ärmer machen. */
-function umschreibungPruefen(u, titel, verworfen) {
+function umschreibungPruefen(u, titel, verworfen, steht, name) {
   if (!u || u.besser == null) return null;
 
   const statt = String(u.statt || "").trim();
   const besser = String(u.besser).trim();
 
   if (!statt || besser.length < 6 || ENTGLEIST.some((r) => r.test(besser))) return null;
+
+  /* "Statt X" muss eine Nachricht der gecoachten Person sein, nicht die
+     des Gegenübers und keine, die das Modell sich ausgedacht hat. */
+  if (steht && !steht(statt, { von: name })) {
+    verworfen.push(`Umformulierung bei „${titel}" — „${kuerzen(statt)}" hat ${name || "diese Person"} so nicht geschrieben.`);
+    return null;
+  }
 
   if (fragen(statt) > 0 && fragen(besser) === 0) {
     verworfen.push(`Umformulierung bei „${titel}" — hätte eine Frage in eine Aussage verwandelt.`);

@@ -1,15 +1,17 @@
 {
   "name": "chatautopsie",
-  "version": "1.0.0",
-  "description": "Lokale Chat-Analyse mit KI-Coaching. Läuft komplett offline auf deinem Mac.",
+  "version": "1.1.0",
+  "description": "Lokale Chat-Analyse mit KI-Coaching. Läuft offline auf deinem Mac; Claude- und ChatGPT-API sowie MCP sind zuschaltbar.",
   "type": "module",
   "private": true,
   "bin": {
-    "chatautopsie": "bin/chatautopsie.js"
+    "chatautopsie": "bin/chatautopsie.js",
+    "chatautopsie-mcp": "mcp/server.js"
   },
   "scripts": {
     "start": "node bin/chatautopsie.js",
     "dev": "node --watch bin/chatautopsie.js",
+    "mcp": "node mcp/server.js",
     "test": "node test/lauf.js"
   },
   "engines": {

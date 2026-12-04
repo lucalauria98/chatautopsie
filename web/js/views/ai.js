@@ -4,39 +4,39 @@ import { esc } from "../util.js";
    Minute pro Durchgang. Eine stumme Minute fühlt sich kaputt an — deshalb
    läuft der Rohtext des Modells sichtbar mit. */
 
-export function kiAnsicht(b, { ollamaDa, modelle, gewaehltesModell, ich }) {
+export function kiAnsicht(b, { ollamaDa, modelle, anbieter = [], gewaehltesModell, ich }) {
   const wer = ich || b.meta.ich || b.meta.teilnehmer[0];
-
-  if (!ollamaDa) return `
-    <div class="karte">
-      <h2>Ollama läuft nicht</h2>
-      <p class="hinweis">Die KI-Analyse braucht ein Modell auf diesem Rechner. Alles andere funktioniert auch ohne.</p>
-      <ol style="font-size:14px;color:var(--ink2);padding-left:20px">
-        <li>Installieren: <code>brew install ollama</code></li>
-        <li>Starten: <code>ollama serve</code></li>
-        <li>Ein Modell holen: <code>ollama pull gemma3:12b</code></li>
-        <li>Diese Seite neu laden.</li>
-      </ol>
-    </div>`;
 
   if (!modelle.length) return `
     <div class="karte">
-      <h2>Kein Modell installiert</h2>
-      <p class="hinweis">Ollama läuft, hat aber noch kein Modell. Für Chatanalyse auf einem M-Mac bewährt:</p>
-      <ol style="font-size:14px;color:var(--ink2);padding-left:20px">
-        <li><code>ollama pull gemma3:12b</code> — bestes Ergebnis, braucht etwa 8 GB</li>
-        <li><code>ollama pull llama3.1:8b</code> — schneller, etwas gröber</li>
-      </ol>
+      <h2>Kein Modell eingerichtet</h2>
+      <p class="hinweis">Die KI-Analyse braucht ein Sprachmodell. Alles andere in diesem Bericht funktioniert auch ohne.
+         Zwei Wege, beide in den Einstellungen:</p>
+      <ul style="font-size:14px;color:var(--ink2);padding-left:20px;margin:0">
+        <li style="margin-bottom:6px"><b>Lokal mit Ollama:</b> Nichts verlässt den Rechner.
+          ${ollamaDa
+            ? "Ollama läuft, hat aber kein Modell. Holen mit <code>ollama pull gemma3:12b</code>."
+            : "Installieren mit <code>brew install ollama</code>, starten mit <code>ollama serve</code>, Modell holen mit <code>ollama pull gemma3:12b</code>."}</li>
+        <li><b>Über einen Zugang wie Venice, ChatGPT oder Claude:</b> schneller, aber Chatausschnitte verlassen den Rechner.
+          Adresse und Schlüssel trägst du in den Einstellungen ein.</li>
+      </ul>
+      <button class="knopf voll abstand" type="button" data-aktion="einstellungenOeffnen">Einstellungen öffnen</button>
     </div>`;
 
   const fertig = b.ki;
+  const gewaehlt = modelle.find((m) => m.name === gewaehltesModell) || modelle[0];
+  const gewaehlterAnbieter = anbieter.find((a) => a.id === gewaehlt?.anbieter);
+  const gruppen = anbieter.filter((a) => a.modelle?.length);
+  const option = (m) =>
+    `<option value="${esc(m.name)}"${m.name === gewaehltesModell ? " selected" : ""}>${esc(m.anzeige || m.name)}</option>`;
+
   return `
   <div class="karte">
     <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
       <div style="flex:1;min-width:240px">
-        <h2>Lokale KI-Analyse</h2>
+        <h2>KI-Analyse</h2>
         <p class="hinweis">Zwei Durchgänge: erst liest das Modell die Dynamik, dann erarbeitet es Tipps für dich —
-           mit Umformulierungen aus deinen echten Nachrichten. Läuft über Ollama auf diesem Rechner.</p>
+           mit Umformulierungen aus deinen echten Nachrichten.</p>
       </div>
       <button class="knopf voll" id="kiStart">${fertig ? "Neu analysieren" : "Analyse starten"}</button>
     </div>
@@ -44,9 +44,12 @@ export function kiAnsicht(b, { ollamaDa, modelle, gewaehltesModell, ich }) {
     <div class="abstand" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:13.5px">
       <div>
         <div style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px">Modell</div>
-        <select class="modell" id="kiModell" style="width:auto;min-width:190px">
-          ${modelle.map((m) => `<option value="${esc(m.name)}"${m.name === gewaehltesModell ? " selected" : ""}>${esc(m.name)}${m.parameter ? ` · ${esc(m.parameter)}` : ""}</option>`).join("")}
+        <select class="modell" id="kiModell" style="width:auto;min-width:220px">
+          ${gruppen.length
+            ? gruppen.map((a) => `<optgroup label="${esc(a.label)}">${a.modelle.map(option).join("")}</optgroup>`).join("")
+            : modelle.map(option).join("")}
         </select>
+        <button class="linkKnopf" type="button" data-aktion="einstellungenOeffnen" style="margin-left:8px">Modelle verwalten</button>
       </div>
       <div>
         <div style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px">Coaching für</div>
@@ -55,6 +58,19 @@ export function kiAnsicht(b, { ollamaDa, modelle, gewaehltesModell, ich }) {
         </select>
       </div>
     </div>
+
+    ${gewaehlt?.cloud ? `
+    <div class="hinweisBox warnung abstand">
+      <span>↗</span>
+      <div><b>${esc(gewaehlterAnbieter?.label || "Cloud-Anbieter")}</b> rechnet außerhalb dieses Rechners.
+        Beim Start gehen rund 8 KB Chattext dorthin: verteilte Ausschnitte, Stellen mit Reibung und Wärme,
+        dazu Nachrichten von ${esc(wer)} zum Umformulieren. Kennzahlen, Scores und Flaggen bleiben hier —
+        die rechnet dieses Programm selbst.</div>
+    </div>` : `
+    <div class="hinweisBox info abstand">
+      <span>🖥</span>
+      <div>Läuft über Ollama auf diesem Rechner. Es geht nichts raus.</div>
+    </div>`}
 
     <div id="kiFortschritt" hidden>
       <div class="laden abstand"><div class="kreisel"></div><span id="kiSchritt">Startet …</span></div>
@@ -69,10 +85,11 @@ export function kiAnsicht(b, { ollamaDa, modelle, gewaehltesModell, ich }) {
 export function ergebnisAnsicht(ki) {
   const d = ki.diagnose, c = ki.coaching;
   return `
-  <div class="hinweisBox info abstand">
-    <span>🖥</span>
-    <div>Gerechnet mit <b>${esc(ki.modell)}</b> auf diesem Rechner${ki.erstellt ? ` am ${new Date(ki.erstellt).toLocaleString("de-DE")}` : ""}.
-    Ein lokales Modell irrt sich — prüf die Belege gegen deinen Chat.</div>
+  <div class="hinweisBox ${ki.anbieter?.cloud ? "warnung" : "info"} abstand">
+    <span>${ki.anbieter?.cloud ? "↗" : "🖥"}</span>
+    <div>Gerechnet mit <b>${esc(ki.modell)}</b>
+    ${ki.anbieter?.cloud ? `bei ${esc(ki.anbieter.label)}` : "auf diesem Rechner"}${ki.erstellt ? ` am ${new Date(ki.erstellt).toLocaleString("de-DE")}` : ""}.
+    Die Zitate sind gegen deinen Chat geprüft, die Deutung nicht. Auch ein großes Modell irrt sich.</div>
   </div>
 
   ${d ? `
@@ -129,8 +146,8 @@ export function ergebnisAnsicht(ki) {
     <summary style="cursor:pointer;font-weight:650;font-size:14px">
       ${ki.verworfen.length} Vorschlag${ki.verworfen.length === 1 ? "" : "e"} des Modells wurde${ki.verworfen.length === 1 ? "" : "n"} aussortiert
     </summary>
-    <p class="hinweis" style="margin-top:10px">Lokale Modelle füllen gern die Quote und erklären dabei gesundes Verhalten
-       zum Problem. Diese Vorschläge wurden vor der Anzeige entfernt:</p>
+    <p class="hinweis" style="margin-top:10px">Modelle füllen gern die Quote, erklären gesundes Verhalten zum Problem
+       oder zitieren Sätze, die so nie geschrieben wurden. Diese Vorschläge wurden vor der Anzeige entfernt:</p>
     <ul style="font-size:13.5px;color:var(--ink2);padding-left:18px;margin:0">
       ${ki.verworfen.map((v) => `<li style="margin-bottom:4px">${esc(v)}</li>`).join("")}
     </ul>

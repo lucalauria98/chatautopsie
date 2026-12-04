@@ -7,6 +7,7 @@ import { personenAnsicht } from "./views/people.js";
 import { flaggenAnsicht } from "./views/flags.js";
 import { coachingAnsicht } from "./views/coach.js";
 import { kiAnsicht, ergebnisAnsicht } from "./views/ai.js";
+import { einstellungenAnsicht, standardKarte, zaehlerText } from "./views/einstellungen.js";
 
 /* Ein Zustandsobjekt, eine zeichnen()-Funktion. Bei so wenigen Ansichten
    ist das übersichtlicher als jede Zustandsbibliothek. */
@@ -17,12 +18,16 @@ const Z = {
   ich: null,
   ollamaDa: false,
   modelle: [],
+  anbieter: [],
   modell: null,
   ordner: "",
   speicherBytes: 0,
   fehler: null,
   laeuft: null,
   kiLauf: null,
+  /* "bericht" zeigt Import oder den offenen Bericht, "einstellungen" die Zugänge. */
+  ansicht: "bericht",
+  einst: { daten: null, fehler: null, offen: new Set() },
 };
 
 const TABS = [
@@ -45,6 +50,8 @@ async function zustandLaden() {
     Object.assign(Z, {
       ollamaDa: s.ollama,
       modelle: s.modelle,
+      anbieter: s.anbieter || [],
+      mcp: s.mcp || null,
       ordner: s.ordner,
       speicherBytes: s.speicherBytes,
       modell: s.einstellungen?.modell && s.modelle.some((m) => m.name === s.einstellungen.modell)
@@ -55,6 +62,9 @@ async function zustandLaden() {
   } catch { Z.ollamaDa = false; }
   zustandZeichnen();
 }
+
+const istCloud = (name) => Boolean(Z.modelle.find((m) => m.name === name)?.cloud);
+const anbieterVon = (name) => Z.anbieter.find((a) => a.id === Z.modelle.find((m) => m.name === name)?.anbieter) || null;
 
 /* Größeres Modell = bessere Analyse. Ohne Vorgabe nehmen wir das größte
    installierte Chatmodell — auf einem M-Mac ist das meist die richtige Wahl.
@@ -69,14 +79,19 @@ const STUFEN = [
   /qwen2|qwen:.*14/i, /llama3/i, /mistral/i,
 ];
 
+/* Ein Cloud-Modell wird nie von allein gewählt: es kostet Geld und schickt
+   Ausschnitte weg. Beides gehört in eine Entscheidung, nicht in eine Vorgabe.
+   Nur wenn gar kein lokales Modell da ist, steht es als Vorschlag im Feld —
+   gestartet wird es trotzdem erst nach ausdrücklicher Bestätigung. */
 function bestesModell(modelle) {
-  const chatfaehig = modelle.filter((m) => !EINBETTUNG.test(m.name));
+  const chatfaehig = modelle.filter((m) => !m.cloud && !EINBETTUNG.test(m.name));
   const stufe = (m) => {
     const i = STUFEN.findIndex((r) => r.test(m.name));
     return i < 0 ? STUFEN.length : i;
   };
-  return chatfaehig
-    .sort((a, b) => stufe(a) - stufe(b) || (b.groesse || 0) - (a.groesse || 0))[0]?.name || null;
+  const lokal = chatfaehig
+    .sort((a, b) => stufe(a) - stufe(b) || (b.groesse || 0) - (a.groesse || 0))[0]?.name;
+  return lokal || modelle.find((m) => m.cloud)?.name || null;
 }
 
 async function bibliothekLaden() {
@@ -87,6 +102,17 @@ async function bibliothekLaden() {
 /* ---------------- Zeichnen ---------------- */
 function zeichnen() {
   const kopf = $("#kopf"), bahn = $("#bahn");
+  $("#einstellungenKnopf")?.setAttribute("aria-current", String(Z.ansicht === "einstellungen"));
+
+  if (Z.ansicht === "einstellungen") {
+    kopf.hidden = true;
+    setzen(bahn, einstellungenAnsicht(Z.einst.daten, {
+      anbieter: Z.anbieter, modell: Z.modell, offen: Z.einst.offen,
+      fehler: Z.einst.fehler, ordner: Z.ordner, zurueck: Z.bericht?.meta.titel || null,
+    }));
+    einstellungenVerdrahten();
+    return;
+  }
 
   if (!Z.bericht) {
     kopf.hidden = true;
@@ -126,21 +152,30 @@ function zeichnen() {
       k.onclick = () => { ichSetzen(k.dataset.ich); };
     });
   } else if (Z.tab === "ki") {
-    setzen(bahn, kiAnsicht(b, { ollamaDa: Z.ollamaDa, modelle: Z.modelle, gewaehltesModell: Z.modell, ich }));
+    setzen(bahn, kiAnsicht(b, { ollamaDa: Z.ollamaDa, modelle: Z.modelle, anbieter: Z.anbieter, gewaehltesModell: Z.modell, ich }));
     kiVerdrahten();
   }
 }
 
 function zustandZeichnen() {
-  const z = $("#ollamaZustand");
-  z.innerHTML = Z.ollamaDa
-    ? `<span class="punkt an"></span>Ollama läuft · ${Z.modelle.length} Modell${Z.modelle.length === 1 ? "" : "e"}`
-    : `<span class="punkt aus"></span>Ollama nicht erreichbar`;
+  /* Eine Zeile je eingeschaltetem Zugang wäre zu viel für die Seitenleiste.
+     Also: grüner Punkt, sobald irgendein Modell wählbar ist, dahinter wer. */
+  const teile = Z.anbieter.map((a) => {
+    const name = esc(a.label.split(" (")[0]);
+    if (!a.da) return a.id === "ollama" ? `${name} nicht erreichbar` : `${name} ohne Schlüssel`;
+    return a.modelle.length ? `${name} · ${a.modelle.length}` : `${name} ohne Modelle`;
+  });
+  $("#ollamaZustand").innerHTML = `<span class="punkt ${Z.modelle.length ? "an" : "aus"}"></span>`
+    + (teile.length ? teile.join(" · ") : "Kein Zugang eingeschaltet");
 
   const wahl = $("#modellWahl");
-  wahl.innerHTML = Z.modelle.length
-    ? Z.modelle.map((m) => `<option value="${esc(m.name)}"${m.name === Z.modell ? " selected" : ""}>${esc(m.name)}</option>`).join("")
-    : `<option>kein Modell</option>`;
+  const gruppen = Z.anbieter.filter((a) => a.modelle?.length);
+  const option = (m) =>
+    `<option value="${esc(m.name)}"${m.name === Z.modell ? " selected" : ""}>${esc(m.anzeige || m.name)}</option>`;
+
+  wahl.innerHTML = gruppen.length
+    ? gruppen.map((a) => `<optgroup label="${esc(a.label)}">${a.modelle.map(option).join("")}</optgroup>`).join("")
+    : Z.modelle.length ? Z.modelle.map(option).join("") : `<option>kein Modell</option>`;
   wahl.disabled = !Z.modelle.length;
   wahl.onchange = async () => {
     Z.modell = wahl.value;
@@ -156,7 +191,7 @@ function bibliothekZeichnen() {
     return;
   }
   n.innerHTML = Z.bibliothek.map((e) => `
-    <button class="eintrag" data-id="${esc(e.id)}" aria-current="${Z.bericht?.meta.id === e.id}">
+    <button class="eintrag" data-id="${esc(e.id)}" aria-current="${Z.ansicht === "bericht" && Z.bericht?.meta.id === e.id}">
       <b>${esc(e.titel || "Ohne Titel")}</b>
       <small>${esc(e.plattformLabel || e.plattform)} · ${zahl(e.gesamt)} Nachrichten${e.hatKi ? " · KI ✓" : ""}</small>
     </button>`).join("");
@@ -167,6 +202,7 @@ function bibliothekZeichnen() {
 
 /* ---------------- Aktionen ---------------- */
 async function berichtOeffnen(id) {
+  Z.ansicht = "bericht";
   try {
     Z.bericht = await api.bericht(id);
     Z.ich = Z.bericht.meta.ich || null;
@@ -183,6 +219,7 @@ async function berichtOeffnen(id) {
 
 async function dateiVerarbeiten(datei) {
   if (!datei) return;
+  Z.ansicht = "bericht";
   Z.fehler = null;
   Z.laeuft = `Liest ${datei.name} (${bytes(datei.size)}) …`;
   Z.bericht = null;
@@ -212,13 +249,14 @@ async function ichSetzen(name) {
   }
 }
 
-function hinweisEinblenden(text) {
+function hinweisEinblenden(text, art = "info") {
   const b = document.createElement("div");
-  b.className = "hinweisBox info";
+  b.className = `hinweisBox ${art === "fehler" ? "fehler" : "info"}`;
   b.style.cssText = "position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:50;box-shadow:var(--schatten);border:1px solid var(--line2)";
-  b.innerHTML = `<span>ℹ</span><div>${esc(text)}</div>`;
+  b.setAttribute("role", art === "fehler" ? "alert" : "status");
+  b.innerHTML = `<span>${art === "fehler" ? "⚠" : "ℹ"}</span><div>${esc(text)}</div>`;
   document.body.appendChild(b);
-  setTimeout(() => b.remove(), 5000);
+  setTimeout(() => b.remove(), art === "fehler" ? 9000 : 5000);
 }
 
 /* ---------------- Import-Verdrahtung ---------------- */
@@ -247,6 +285,7 @@ function ablageVerdrahten() {
 
 /* ---------------- KI-Verdrahtung ---------------- */
 function kiVerdrahten() {
+  $("#bahn").querySelectorAll('[data-aktion="einstellungenOeffnen"]').forEach((k) => { k.onclick = einstellungenOeffnen; });
   const start = $("#kiStart");
   if (!start) return;
 
@@ -254,6 +293,8 @@ function kiVerdrahten() {
     Z.modell = e.target.value;
     await api.einstellungen({ modell: Z.modell }).catch(() => {});
     zustandZeichnen();
+    /* Neu zeichnen, damit der Hinweis zum gewählten Anbieter stimmt. */
+    if (!Z.kiLauf) zeichnen();
   });
   $("#kiIch")?.addEventListener("change", (e) => { Z.ich = e.target.value; });
 
@@ -268,9 +309,29 @@ function kiZuruecksetzen() {
   $("#kiFortschritt").hidden = true;
 }
 
+/* Einmal je Anbieter und Sitzung fragen. Öfter wäre Gängelei, nie wäre
+   unaufrichtig: das Versprechen dieses Programms ist, dass nichts den Rechner
+   verlässt — wer es bricht, soll es gewollt haben. */
+const cloudBestaetigt = new Set();
+
 function kiStarten() {
   const modell = $("#kiModell").value;
   const coach = $("#kiIch").value;
+
+  if (istCloud(modell)) {
+    const a = anbieterVon(modell);
+    const wer = a?.label || "einen Cloud-Anbieter";
+    if (!cloudBestaetigt.has(a?.id || modell)) {
+      const ok = confirm(
+        `Ausschnitte aus „${Z.bericht.meta.titel}" werden an ${wer} gesendet.\n\n`
+        + `Das sind rund 8 KB echter Chattext: verteilte Ausschnitte, Stellen mit Reibung und mit Wärme, `
+        + `dazu Nachrichten von ${coach} zum Umformulieren. Die Kennzahlen bleiben hier, der Wortlaut nicht.\n\n`
+        + `Fortfahren?`);
+      if (!ok) return;
+      cloudBestaetigt.add(a?.id || modell);
+    }
+  }
+
   Z.modell = modell; Z.ich = coach;
 
   $("#kiStart").textContent = "Abbrechen";
@@ -321,8 +382,188 @@ function kiStarten() {
   });
 }
 
+/* ---------------- Einstellungen ---------------- */
+async function einstellungenOeffnen() {
+  Z.ansicht = "einstellungen";
+  bibliothekZeichnen();
+  zeichnen();
+  $("#buehne").scrollTop = 0;
+  await einstellungenLaden();
+}
+
+/* Erst die Zugänge (mit frischer Modellliste, falls verlangt), dann der
+   Zustand für Seitenleiste und Modellauswahl. In dieser Reihenfolge trifft der
+   zweite Abruf schon die frisch gemerkte Liste. */
+async function einstellungenLaden(frisch = false) {
+  try {
+    Z.einst.daten = await api.anbieter(frisch);
+    Z.einst.fehler = null;
+  } catch (e) {
+    Z.einst.fehler = e.message;
+  }
+  await zustandLaden();
+  if (Z.ansicht === "einstellungen") zeichnen();
+}
+
+function einstellungenVerdrahten() {
+  const wurzel = $(".einstellungen");
+  if (!wurzel) return;
+  wurzel.querySelector('[data-aktion="zurueck"]')?.addEventListener("click", () => { Z.ansicht = "bericht"; bibliothekZeichnen(); zeichnen(); });
+  if (!Z.einst.daten) return;
+
+  const zugangVon = (el) => el.closest("[data-id]")?.dataset.id;
+  const datenVon = (id) => Z.einst.daten.zugaenge.find((z) => z.id === id);
+
+  /* Ein Knopf, der arbeitet, sagt es und lässt sich nicht doppelt drücken. */
+  const beschaeftigt = async (knopf, text, arbeit) => {
+    const vorher = knopf?.textContent;
+    if (knopf) { knopf.disabled = true; knopf.textContent = text; }
+    try { return await arbeit(); }
+    catch (e) { hinweisEinblenden(e.message, "fehler"); }
+    finally { if (knopf?.isConnected) { knopf.disabled = false; knopf.textContent = vorher; } }
+  };
+
+  /* Haken setzen soll nicht die ganze Seite neu aufbauen: Filtertext und
+     Scrollstand der Liste blieben sonst auf der Strecke. */
+  const auswahlSichern = async (karte) => {
+    const id = karte.dataset.id;
+    const kaestchen = [...karte.querySelectorAll('[data-aktion="modell"]')];
+    const auswahl = kaestchen.filter((c) => c.checked).map((c) => c.value);
+    try {
+      await api.zugangAendern(id, { auswahl });
+      datenVon(id).auswahl = auswahl;
+      karte.querySelector("[data-zaehler]").textContent = zaehlerText(auswahl.length, kaestchen.length);
+      karte.querySelector('[data-aktion="auswahlLeeren"]').hidden = !auswahl.length;
+      await zustandLaden();
+      const std = $("#stdKarte");
+      if (std) std.outerHTML = standardKarte(Z.anbieter, Z.modell);
+    } catch (e) {
+      hinweisEinblenden(e.message, "fehler");
+    }
+  };
+
+  wurzel.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const form = ev.target;
+    const felder = Object.fromEntries(new FormData(form));
+    const knopf = form.querySelector('[type="submit"]');
+
+    if (form.dataset.form === "zugang") {
+      const id = zugangVon(form);
+      const aenderung = { basis: felder.basis };
+      if ("name" in felder) aenderung.name = felder.name;
+      if (felder.schluessel?.trim()) aenderung.schluessel = felder.schluessel;
+      await beschaeftigt(knopf, "Speichert …", async () => {
+        await api.zugangAendern(id, aenderung);
+        await einstellungenLaden(true);
+        const z = datenVon(id);
+        hinweisEinblenden(z?.fehler ? `Gespeichert, aber: ${z.fehler}` : "Gespeichert und verbunden.", z?.fehler ? "fehler" : "info");
+      });
+    } else if (form.dataset.form === "neu") {
+      await beschaeftigt(knopf, "Verbindet …", async () => {
+        const { id } = await api.zugangAnlegen(felder);
+        Z.einst.offen.add(id);
+        await einstellungenLaden(true);
+        const z = datenVon(id);
+        hinweisEinblenden(z?.fehler
+          ? `${z.name} ist gespeichert, aber: ${z.fehler}`
+          : `${z?.name || "Zugang"} ist eingerichtet. Hak die Modelle an, die du in der KI-Analyse sehen willst.`,
+          z?.fehler ? "fehler" : "info");
+        document.querySelector(`.zugang[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    } else if (form.dataset.form === "optionen") {
+      await beschaeftigt(knopf, "Speichert …", async () => {
+        await api.optionenSetzen({ antwortToken: Number(felder.antwortToken) });
+        Z.einst.daten.antwortToken = Number(felder.antwortToken);
+        hinweisEinblenden("Übernommen.");
+      });
+    }
+  });
+
+  wurzel.addEventListener("click", async (ev) => {
+    const k = ev.target.closest("[data-aktion]");
+    if (!k || k.tagName === "INPUT") return;
+    const id = zugangVon(k);
+    const z = id ? datenVon(id) : null;
+
+    if (k.dataset.aktion === "testen") {
+      await beschaeftigt(k, "Prüft …", () => einstellungenLaden(true));
+    } else if (k.dataset.aktion === "entfernen") {
+      if (!confirm(`„${z.name}“ entfernen? Der gespeicherte Schlüssel wird dabei gelöscht.`)) return;
+      await beschaeftigt(k, "Entfernt …", async () => {
+        await api.zugangEntfernen(id);
+        Z.einst.offen.delete(id);
+        await einstellungenLaden();
+      });
+    } else if (k.dataset.aktion === "schluesselWeg") {
+      if (!confirm(`Den gespeicherten Schlüssel für „${z.name}“ löschen?`)) return;
+      await beschaeftigt(k, "Löscht …", async () => {
+        await api.zugangAendern(id, { schluesselLoeschen: true });
+        await einstellungenLaden(true);
+      });
+    } else if (k.dataset.aktion === "auswahlLeeren") {
+      const karte = k.closest(".zugang");
+      karte.querySelectorAll('[data-aktion="modell"]').forEach((c) => { c.checked = false; });
+      await auswahlSichern(karte);
+    }
+  });
+
+  wurzel.addEventListener("change", async (ev) => {
+    const el = ev.target;
+    if (el.id === "stdModell") {
+      Z.modell = el.value;
+      await api.einstellungen({ modell: Z.modell }).catch(() => {});
+      zustandZeichnen();
+      return;
+    }
+    if (el.name === "vorlage") return vorlageEinsetzen(el.form, el.value);
+
+    const id = zugangVon(el);
+    if (el.dataset.aktion === "aktiv") {
+      try {
+        await api.zugangAendern(id, { aktiv: el.checked });
+        datenVon(id).aktiv = el.checked;
+        await zustandLaden();
+        zeichnen();
+      } catch (e) {
+        el.checked = !el.checked;
+        hinweisEinblenden(e.message, "fehler");
+      }
+    } else if (el.dataset.aktion === "modell") {
+      await auswahlSichern(el.closest(".zugang"));
+    }
+  });
+
+  wurzel.addEventListener("input", (ev) => {
+    const f = ev.target.closest("[data-filter]");
+    if (!f) return;
+    const q = f.value.trim().toLowerCase();
+    f.closest(".modellWahl").querySelectorAll(".modellZeile").forEach((zeile) => {
+      zeile.hidden = Boolean(q) && !zeile.dataset.suche.includes(q);
+    });
+  });
+
+  /* "toggle" steigt nicht auf, deshalb in der Einfangphase. */
+  wurzel.addEventListener("toggle", (ev) => {
+    const d = ev.target;
+    if (!d.matches?.("details.modellWahl")) return;
+    if (d.open) Z.einst.offen.add(d.dataset.id); else Z.einst.offen.delete(d.dataset.id);
+  }, true);
+}
+
+function vorlageEinsetzen(form, wert) {
+  const v = Z.einst.daten?.vorlagen.find((x) => x.vorlage === wert);
+  if (!v) return;
+  form.elements.name.value = v.name;
+  form.elements.basis.value = v.basis;
+  form.elements.schluessel.placeholder = /^http:\/\/(127\.|localhost)/.test(v.basis) ? "nicht nötig, läuft lokal" : "Schlüssel einfügen";
+  form.querySelector("[data-vorlagenhinweis]").textContent = v.hinweis || "";
+  (v.name ? form.elements.schluessel : form.elements.name).focus();
+}
+
 /* ---------------- Kopf- und Fußleiste ---------------- */
-$("#neuerChat").onclick = () => { Z.bericht = null; Z.fehler = null; bibliothekZeichnen(); zeichnen(); };
+$("#neuerChat").onclick = () => { Z.ansicht = "bericht"; Z.bericht = null; Z.fehler = null; bibliothekZeichnen(); zeichnen(); };
+$("#einstellungenKnopf").onclick = () => einstellungenOeffnen();
 
 $("#exportMd").onclick = () => {
   if (Z.bericht) window.location.href = api.markdownUrl(Z.bericht.meta.id);
@@ -344,8 +585,11 @@ $("#themeWechsel").onclick = () => {
   localStorage.setItem("thema", naechstes);
 };
 
+/* Ein offener MCP-Port gehört nicht nur in die Startmeldung im Terminal —
+   die scrollt weg. Hier ist er nachschaubar, solange er offen ist. */
 $("#ordnerZeigen").onclick = () =>
-  hinweisEinblenden(`Alle Daten liegen in ${Z.ordner} · derzeit ${bytes(Z.speicherBytes)}`);
+  hinweisEinblenden(`Alle Daten liegen in ${Z.ordner} · derzeit ${bytes(Z.speicherBytes)}`
+    + (Z.mcp?.httpAktiv ? " · MCP über HTTP ist offen, nur mit Token erreichbar" : ""));
 
 function themaAnwenden(wert) {
   if (wert === "auto") document.documentElement.removeAttribute("data-theme");

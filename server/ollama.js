@@ -3,7 +3,14 @@
    Damit entfällt der ganze CORS-Zirkus, und das Modell braucht kein
    OLLAMA_ORIGINS. */
 
-const BASIS = process.env.OLLAMA_HOST?.replace(/\/$/, "") || "http://127.0.0.1:11434";
+/* Die Adresse kommt aus den Einstellungen (ai/anbieter/konfig.js) und wird
+   bei jedem Aufruf mitgegeben. Ohne Angabe gilt OLLAMA_HOST oder der
+   Standardport, so wie es vor den Einstellungen war. */
+const standardBasis = () => {
+  const h = process.env.OLLAMA_HOST?.trim();
+  if (!h) return "http://127.0.0.1:11434";
+  return (/^https?:\/\//i.test(h) ? h : `http://${h}`).replace(/\/$/, "");
+};
 
 /* Zwei Uhren statt einer.
 
@@ -21,18 +28,18 @@ const spanne = (ms) => {
   return `${(Number.isInteger(min) ? min : min.toFixed(1).replace(".", ","))} Minuten`;
 };
 
-export async function erreichbar() {
+export async function erreichbar(basis = standardBasis()) {
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 2000);
-    const r = await fetch(BASIS + "/api/tags", { signal: ctl.signal });
+    const r = await fetch(basis + "/api/tags", { signal: ctl.signal });
     clearTimeout(t);
     return r.ok;
   } catch { return false; }
 }
 
-export async function modelle() {
-  const r = await fetch(BASIS + "/api/tags");
+export async function modelle(basis = standardBasis()) {
+  const r = await fetch(basis + "/api/tags");
   if (!r.ok) throw new Error("Ollama antwortet nicht (" + r.status + ")");
   const j = await r.json();
   return (j.models || [])
@@ -53,7 +60,7 @@ export async function modelle() {
  *
  * @returns {Promise<string>} vollständige Antwort
  */
-export async function chat({ modell, system, nutzer, json = true, temperatur = 0.6, kontext = 8192, wiederholStrafe = 1.1, beiZeichen, signal }) {
+export async function chat({ basis = standardBasis(), modell, system, nutzer, json = true, temperatur = 0.6, kontext = 8192, wiederholStrafe = 1.1, beiZeichen, signal }) {
   const uhr = new AbortController();
   const grund = { art: null };
   signal?.addEventListener("abort", () => { grund.art = "abbruch"; uhr.abort(); }, { once: true });
@@ -91,7 +98,7 @@ export async function chat({ modell, system, nutzer, json = true, temperatur = 0
   }
 
   async function durchgang() {
-  const antwort = await fetch(BASIS + "/api/chat", {
+  const antwort = await fetch(basis + "/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal: uhr.signal,
@@ -138,12 +145,6 @@ export async function chat({ modell, system, nutzer, json = true, temperatur = 0
   }
 }
 
-/** Modelle schreiben gern ```json davor. Das hier räumt hinterher auf. */
-export function jsonLesen(roh) {
-  let t = String(roh).replace(/```json|```/g, "").trim();
-  const von = t.search(/[{[]/);
-  if (von > 0) t = t.slice(von);
-  const bis = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
-  if (bis > -1) t = t.slice(0, bis + 1);
-  return JSON.parse(t);
-}
+/* Das Aufräumen der Modellantwort gilt für alle Anbieter und wohnt deshalb
+   in ai/json.js. Hier bleibt der Name stehen, damit alte Importe tragen. */
+export { jsonLesen } from "./ai/json.js";

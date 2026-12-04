@@ -18,6 +18,15 @@ export const ichSetzen = (id, name) =>
 export const einstellungen = (neu) =>
   j("/api/einstellungen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(neu) });
 
+/* Zugänge zu Modellen. Schlüssel gehen nur hinein; zurück kommt nie einer. */
+const senden = (methode, weg, daten) =>
+  j(weg, { method: methode, headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) });
+export const anbieter = (frisch = false) => j(`/api/anbieter${frisch ? "?frisch=1" : ""}`);
+export const zugangAnlegen = (daten) => senden("POST", "/api/anbieter", daten);
+export const zugangAendern = (id, daten) => senden("PUT", `/api/anbieter/${encodeURIComponent(id)}`, daten);
+export const zugangEntfernen = (id) => j(`/api/anbieter/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const optionenSetzen = (daten) => senden("PUT", "/api/anbieter", daten);
+
 export const hochladen = (datei, neu = false) =>
   j(`/api/analyse${neu ? "?neu=1" : ""}`, {
     method: "POST",
